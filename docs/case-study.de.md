@@ -34,8 +34,9 @@ Jede Zeile aggregiert eine Sitzung, ein Modell und eine Task-Klasse (`''` für g
 Spalten: `api_call_count`, `input_tokens` (ungecachte Prompt-Tokens), `cache_read_tokens`,
 `output_tokens`, `estimated_cost_usd`, `first_seen`.
 
-**Fenster.** `2026-12-20 00:00` bis `2026-12-27 01:30` Ortszeit. Der 27.12. ist ein Teil-Tag
-(90 Minuten) und als solcher gekennzeichnet.
+**Fenster.** `2026-12-20 00:00` bis `2026-12-27 01:30` Ortszeit - acht Kalendertage: sieben volle
+Tage plus die ersten 90 Minuten des achten. Der 27.12. ist ein Teil-Tag und als solcher
+gekennzeichnet.
 
 **Definitionen.**
 
@@ -50,10 +51,10 @@ Spalten: `api_call_count`, `input_tokens` (ungecachte Prompt-Tokens), `cache_rea
   entstehen Stundenwerte durch Bündeln der aggregierten Zeilen nach ihrer Erst-Sichtung. Als
   indikativ lesen.
 
-**Sanitisierung.** Session-IDs wurden durch Rang-Labels ersetzt (`S01`...`S12`), Profil- und
+**Sanitisierung.** Session-IDs wurden durch Rang-Labels ersetzt (`S01`...`S27`), Profil- und
 Bot-Namen werden nicht veröffentlicht, Modellnamen bleiben, weil Preis und Cache-Verhalten von
-ihnen abhängen. Alle vier Datendateien liegen im Repository; jede Tabelle hier lässt sich daraus
-nachrechnen.
+ihnen abhängen. Die Datendateien in `data/` liegen im Repository; jede Tabelle hier lässt sich
+daraus nachrechnen (Trefferquote, Pro-Call-Mittel und Break-Even sind Arithmetik auf den Dateien).
 
 ## 3. Die neutralen Vergleichswerte
 
@@ -89,12 +90,13 @@ Ihr gecachter Anteil ist vernachlässigbar (0,1 %).
 
 Zwei Beobachtungen überleben das Rauschen:
 
-- Die Trefferquote des Kompressors liegt **an jedem einzelnen Tag zwischen 5,6 % und 16,2 %**; der
+- Die Trefferquote des Kompressors liegt **an jedem einzelnen Tag zwischen 4,7 % und 16,2 %**; der
   Hauptchat liegt an jedem Tag bei 88-97 %. Diese Lücke hängt nicht davon ab, welchen Tag man
   wählt.
-- Die zwei Tage mit den meisten Kompressions-Calls (25.12. mit 113, 26.12. mit 319) sind auch die
-  zwei Tage mit den höchsten Ausgaben und der niedrigsten Gesamt-Trefferquote der vollen Tage. Das
-  ist eine Korrelation über zwei Datenpunkte, kein Beweis - siehe Abschnitt 6.
+- Der Tag mit den meisten Kompressions-Calls (26.12. mit 319) ist auch der Tag mit der niedrigsten
+  Gesamt-Trefferquote der sieben vollen Tage (88,7 %). Der Tag mit der niedrigsten Trefferquote
+  überhaupt, der 22.12. (87,7 %), hatte nur 31 Kompressions-Calls. Über acht Tage trägt die
+  Korrelation also **nicht** - was die Zahl sonst noch bewegt, steht in Abschnitt 6.
 
 ### 3.3 Gleicher Tag, gleiches Modell (2026-12-26)
 
@@ -113,7 +115,7 @@ Die Lücke hält in beiden Modellen. Sie ist kein Modell-Mix-Artefakt.
 ### 3.4 Streuung über die Sitzungen am 2026-12-26
 
 Die 319 Kompressions-Calls jenes Tages verteilten sich auf 27 Sitzungen; die vier stärksten allein
-trugen 161:
+trugen 161 (die vollständige Liste steht in `data/compression-sessions-2026-12-26.csv`):
 
 | Sitzung | Kompressions-Calls | Uncached Input | Cache-Read | Trefferquote | Output | Gesch. Kosten |
 |---|---:|---:|---:|---:|---:|---:|
@@ -143,7 +145,7 @@ Drei Mechanismen, jeder in Quellcode und Doku des Agenten belegt:
    "Cache-aware design patterns"). Genau das tut eine Kompaktion: sie ersetzt eine Spanne von
    Nachrichten durch eine Zusammenfassung. Dieselbe Doku hält fest, dass der System-Prompt-Breakpoint
    überlebt und das rollierende Fenster den Cache innerhalb von ein bis zwei Turns wieder aufbaut -
-   deshalb liegt der Hauptchat weiter bei 89-94 % und fällt nicht auf null.
+   deshalb liegt der Hauptchat weiter bei 88-97 % und fällt nicht auf null.
 2. **System-Prompt-Neuaufbau.** `agent/system_prompt.py` baut den Prompt einmal pro Sitzung und nur
    bei Kontext-Komprimierung neu; der Modul-Docstring nennt den Grund: *"so the upstream prefix cache
    stays warm"*. Jede Kompaktion rendert damit auch die volatile Schicht (Skills-Index, Memory,
@@ -160,7 +162,8 @@ Transkript ist für den nächsten Turn ein kalter Prefix.
 
 ## 5. Zu früh, zu oft - die Rechnung
 
-Gemessen am 2026-12-26 (319 Kompressions-Calls):
+Gemessen am 2026-12-26 (319 Kompressions-Calls; Rohsummen und Pro-Call-Mittel in
+`data/per-call-2026-12-26.csv`):
 
 | | Kompressions-Call | Gewöhnlicher Hauptchat-Call |
 |---|---:|---:|
@@ -184,14 +187,15 @@ Tokens:
 | Preis-Szenario | Input | Cache-Read | Output | Verhältnis | Break-Even |
 |---|---:|---:|---:|---:|---:|
 | A: Listenpreis eines günstigen Modells | 0,14 | 0,0028 | 0,28 | 50:1 | **87 Turns** |
-| B: Preise implizit aus der Client-Schätzung für das Hauptmodell | 0,034 | 0,0091 | 0,395 | 4:1 | **11 Turns** |
-| C: konservativ 4:1 auf dem günstigen Modell | 0,14 | 0,035 | 0,28 | 4:1 | **7 Turns** |
+| B: konservativ 4:1 auf dem günstigen Modell | 0,14 | 0,035 | 0,28 | 4:1 | **7 Turns** |
 
 Szenario A stimmt für `xiaomi/mimo-v2.6-flash` exakt (der Listenpreis reproduziert die gespeicherten
-Kosten an jenem Tag auf die letzte Stelle). Szenario B ist ein Fit an die Client-Schätzungen für
-`deepseek/deepseek-v4.1-flash-1214` und nur indikativ (mittlerer relativer Fehler 37 % über 106
-Zeilen). Die ehrliche Lesart: **der Break-Even liegt zwischen etwa einem und neun Dutzend Turns.**
-Eine Sitzung, die alle 10 bis 30 Turns komprimiert, erreicht ihn nie, und jede Kompaktion davor ist
+Kosten an jenem Tag auf die letzte Stelle). Szenario B ist die bewusst konservative Untergrenze:
+kostete ein gecachter Read ein Viertel eines frischen Input-Tokens statt 1/50, schrumpft der
+Break-Even auf 7 Turns. Ein Fit an die gespeicherten deepseek-Kosten ergab ebenfalls ein
+Verhältnis von 4:1; er steht nicht als eigenes Szenario im Text, weil der Fehler pro Zeile zu groß
+ist (mittlerer relativer Fehler 37 % über 106 Zeilen), um eine Tagessumme zu tragen.
+Die ehrliche Lesart: **der Break-Even liegt zwischen etwa sieben und fast neunzig Turns.** Eine Sitzung, die alle 10 bis 30 Turns komprimiert, erreicht ihn nie, und jede Kompaktion davor ist
 ein Nettoverlust gegenüber dem einfachen Weiterführen des gecachten Kontexts. Die gemessene
 Konfiguration (`threshold_tokens: 64000`, `target_ratio: 0.20`) verspricht das Gegenteil: bei 5-8k
 neuen Tokens pro Turn erreicht eine lange Sitzung den nächsten Trigger in etwa zehn Turns.
@@ -199,7 +203,7 @@ neuen Tokens pro Turn erreicht eine lange Sitzung den nächsten Trigger in etwa 
 ## 6. Was die Zahl sonst noch bewegt hat
 
 Zuordnung am 2026-12-26 aus denselben Zeilen, getrennt nach Sitzungsart (Hauptchat-Sitzungen haben
-IDs mit lokalem Prefix, delegierte Kind-Sitzungen nicht):
+IDs mit lokalem Prefix, delegierte Kind-Sitzungen nicht; `data/split-2026-12-26.csv`):
 
 | Sitzungsart | Calls | Trefferquote | Gesch. Kosten |
 |---|---:|---:|---:|
@@ -212,7 +216,7 @@ schreiben und zahlt den System-Prompt zum Vollpreis, bevor sie überhaupt einen 
 Knapp 1.000 Calls zu 84,5 % kosteten mehr als die 714 Kompressions-Calls über acht Tage.
 
 Ein Spezialisten-Bot-Profil, das an diesem Tag viel lief, ist **kein** Cache-Problem: 913 Calls,
-95,0 % Trefferquote, 1,10 $. Das ist Volumen, nicht Cache.
+95,0 % Trefferquote, 1,10 $ (`data/split-2026-12-26.csv`, dritte Zeile). Das ist Volumen, nicht Cache.
 
 Die ehrliche Aussage lautet daher: Kompression ist die **mit Abstand cache-teuerste Klasse** (9,9 %
 gegen 92,1 % über acht Tage, in beiden Modellen, an jedem Tag) und sie ist **einer von zwei**
@@ -221,21 +225,35 @@ trennen lassen sich die beiden in aggregierten Zählern nicht - eine Kind-Sitzun
 zählt einmal als Kind und einmal als Kompression. Abschnitt 8 hält das als Grenze fest, statt es
 zu verstecken.
 
-Stundenwerte am 2026-12-26 (alle Tasks, Bündelung nach Erst-Sichtung):
+Stundenwerte am 2026-12-26 (alle Tasks, Bündelung nach Erst-Sichtung; alle 18 Stunden mit Calls,
+Summe = 3.857 Calls und 319 Kompressions-Calls des Tages; `data/hourly-2026-12-26.csv`):
 
 | Stunde | Calls | Trefferquote | Kompressions-Calls |
 |---|---:|---:|---:|
-| 14:00 | 139 | 90,9 % | 0 |
-| 15:00 | 141 | 92,0 % | 13 |
-| 16:00 | 226 | 92,1 % | 10 |
-| 17:00 | 209 | 84,4 % | 24 |
-| 18:00 | 490 | 82,5 % | 27 |
-| 19:00 | 142 | 86,2 % | 60 |
-| 21:00 | 779 | 85,1 % | 87 |
+| 00 | 86 | 93,6 % | 0 |
+| 01 | 534 | 91,8 % | 37 |
+| 03 | 6 | 99,9 % | 0 |
+| 04 | 10 | 93,2 % | 0 |
+| 05 | 45 | 88,0 % | 4 |
+| 06 | 2 | 100,0 % | 0 |
+| 08 | 6 | 74,6 % | 0 |
+| 11 | 815 | 94,8 % | 8 |
+| 12 | 43 | 54,1 % | 34 |
+| 14 | 139 | 90,9 % | 0 |
+| 15 | 141 | 92,0 % | 13 |
+| 16 | 226 | 92,1 % | 10 |
+| 17 | 209 | 84,4 % | 24 |
+| 18 | 490 | 82,5 % | 27 |
+| 19 | 142 | 86,2 % | 60 |
+| 21 | 779 | 85,1 % | 87 |
+| 22 | 32 | 89,5 % | 0 |
+| 23 | 152 | 86,3 % | 15 |
 
-Die zwei Stunden mit den meisten Kompressionen (19:00, 21:00) zeigen auch niedrige Trefferquoten,
-aber 21:00 hatte zugleich die meisten Calls des Tages - konsistent mit Delegation, nicht mit einem
-sauberen Kompressions-Signal. Diese Tabelle ist Kontext, kein Beleg.
+Der klarste Wert ist 12:00: 43 Calls, davon 34 Kompressions-Calls, 54,1 % Trefferquote. Die
+stärkste Stunde, 11:00 (815 Calls), liegt bei 94,8 % mit nur 8 Kompressions-Calls, und 21:00
+kombiniert 87 Kompressions-Calls mit 779 Calls bei 85,1 % - ebenfalls konsistent mit Delegation.
+Stundenwerte entstehen aus der Erst-Sichtung aggregierter Zeilen und sind indikativ; diese Tabelle
+ist Kontext, kein Beleg.
 
 ## 7. Was geändert wurde
 
@@ -259,20 +277,20 @@ sauberen Kompressions-Signal. Diese Tabelle ist Kontext, kein Beleg.
 |---|---|---|
 | Kompressions-Calls haben eine weit niedrigere Trefferquote als andere Calls | `data/reference-classes.csv`, `data/daily.csv`, `data/by-model-2026-12-26.csv` | gemessen (8 Tage, zwei Modelle) |
 | Kompression trägt einen überproportionalen Anteil an ungecachtem Input, Output und Kosten | `data/reference-classes.csv` | gemessen |
-| Kompression bewegt Prompt-Tokens 10,4x häufiger zum Vollpreis als die Basis | Arithmetik auf `data/reference-classes.csv` | Arithmetik, basissabhängig |
+| Kompression bewegt Prompt-Tokens 10,4x häufiger zum Vollpreis als die Basis | Arithmetik auf `data/reference-classes.csv` | Arithmetik, basisabhängig |
 | Eine Kompaktion invalidiert den Cache hinter der umgeschriebenen Spanne | Agenten-Doku, Abschnitt "Cache-aware design patterns" (zitiert in Abschnitt 4) | dokumentiertes Verhalten, hier nicht nachgemessen |
 | Der System-Prompt wird nur bei Kompression neu gebaut | Modul-Docstring des System-Prompt-Builders (zitiert in Abschnitt 4) | Quellcode-Aussage |
 | Kompressions-Requests sind als One-Shot / nicht aus dem Cache lesbar klassifiziert | `is_one_shot_request` im Cache-Modul (zitiert in Abschnitt 4) | Quellcode-Aussage |
-| Eine Kompaktion zahlt sich erst nach 7 bis 87 weiteren Turns aus | Break-Even-Formel in Abschnitt 5 mit drei Preis-Szenarien | illustrative Rechnung, Annahmen benannt |
+| Eine Kompaktion zahlt sich erst nach 7 bis 87 weiteren Turns aus | Break-Even-Formel in Abschnitt 5 mit zwei Preis-Szenarien | illustrative Rechnung, Annahmen benannt |
 | Kompression hat den Einbruch der Tages-Trefferquote verursacht | Abschnitt 6 | **nicht belegt** - Delegation war an dem Tag größer |
 | Das Abschalten der Auto-Komprimierung verbessert die Trefferquote | Abschnitt 7, 90 Minuten, 304 Calls | schwach (Teil-Tag, konfundiert) |
 | Die Ergebnisse gelten über diese Flotte hinaus | - | nicht behauptet |
 
 ## 9. Nachrechnen
 
-Die vier CSVs in `data/` sind der vollständige Datensatz hinter jeder Tabelle oben. Zum
-Neuaufbau aus einer lokalen State-Datenbank `session_model_usage` nach Tag und Task-Klasse
-aggregieren:
+Die CSVs in `data/` sind der vollständige Datensatz hinter jeder Tabelle oben (Trefferquote,
+Pro-Call-Mittel und Break-Even sind Arithmetik auf den Dateien). Zum Neuaufbau aus einer lokalen
+State-Datenbank `session_model_usage` nach Tag und Task-Klasse aggregieren:
 
 ```sql
 select strftime('%Y-%m-%d', first_seen, 'unixepoch', 'localtime') as day,

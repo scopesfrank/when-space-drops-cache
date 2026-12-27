@@ -13,7 +13,8 @@ billig gemacht hat: ein warmer Prompt-Cache-Prefix.
 
 ## Die Ein-Satz-Version
 
-Kontext-Platz freizugeben verlagert die Kosten auf den Cache: Über acht Tage waren die Requests
+Kontext-Platz freizugeben verlagert die Kosten auf den Cache: Über das Fenster von acht
+Kalendertagen (sieben volle Tage plus die ersten 90 Minuten des achten) waren die Requests
 des Kompressors **4,7 % aller API-Calls, aber 10,7 % der ungecachten Input-Tokens, 31,7 % der
 Output-Tokens und 11,1 % der Ausgaben - bei 9,9 % Cache-Trefferquote gegen 92,1 % bei allem
 anderen.**
@@ -60,13 +61,15 @@ wurden 9.992.796, ein Faktor von **10,4** (9.027.587 ungecachte Input-Tokens).
 
 Rohwerte: [data/reference-classes.csv](data/reference-classes.csv),
 [data/daily.csv](data/daily.csv), [data/by-model-2026-12-26.csv](data/by-model-2026-12-26.csv),
-[data/compression-sessions-2026-12-26.csv](data/compression-sessions-2026-12-26.csv).
+[data/compression-sessions-2026-12-26.csv](data/compression-sessions-2026-12-26.csv),
+[data/per-call-2026-12-26.csv](data/per-call-2026-12-26.csv),
+[data/split-2026-12-26.csv](data/split-2026-12-26.csv),
+[data/hourly-2026-12-26.csv](data/hourly-2026-12-26.csv).
 
 ## Warum Platz den Cache kostet
 
 - Prompt-Caching ist **Prefix-Matching**: eine geänderte Nachricht in der Mitte invalidiert den
-  Cache für alles dahinter (die Agenten-Dokumentation sagt das wörtlich, und jeder Provider arbeitet
-  so).
+  Cache für alles dahinter (die Agenten-Dokumentation sagt das wörtlich).
 - In diesem Agenten wird der System-Prompt einmal pro Sitzung gebaut und **nur bei
   Kontext-Komprimierung** neu gebaut - der Code-Kommentar nennt genau das als Grund, warum der
   Prefix-Cache warm bleibt.
@@ -82,7 +85,8 @@ Die Auto-Komprimierung ist in der lokalen Konfiguration aus (`compression.enable
 Schwelle bleibt bei `64000` ohne Wirkung). Eine Sitzung wird von Hand geschnitten: eine knappe
 Starter-Datei (Probleme -> Lösungen plus die letzte Antwort wörtlich) eröffnet die nächste Sitzung,
 das alte Transkript bleibt in der Sitzungsliste. Die ersten 90 Minuten nach der Umstellung:
-0 Kompressions-Calls, 97,6 % Trefferquote über 304 Calls.
+0 Kompressions-Calls, 97,6 % Trefferquote über 304 Calls (ein Messwert, kein kontrolliertes
+Experiment).
 
 ## Die vollständige Fallstudie
 
@@ -91,7 +95,7 @@ das alte Transkript bleibt in der Sitzungsliste. Die ersten 90 Minuten nach der 
 | Vollständiges Dokument | [docs/case-study.md](docs/case-study.md) | [docs/case-study.de.md](docs/case-study.de.md) |
 
 Die Fallstudie ergänzt den Mechanismus, die Break-Even-Rechnung (eine Kompaktion zahlt sich erst
-nach 11 bis 87 weiteren Turns aus, je nach Cache-Preis), die ehrliche Zuordnung (delegierte
+nach 7 bis 87 weiteren Turns aus, je nach Cache-Preis), die ehrliche Zuordnung (delegierte
 Kind-Sitzungen waren der größte Einzeltreiber an diesem Tag) und eine Evidenz-Tabelle für jede
 Aussage.
 
@@ -111,17 +115,21 @@ Aussage.
 │   ├── reference-classes.csv
 │   ├── daily.csv
 │   ├── by-model-2026-12-26.csv
-│   └── compression-sessions-2026-12-26.csv
+│   ├── compression-sessions-2026-12-26.csv
+│   ├── per-call-2026-12-26.csv
+│   ├── split-2026-12-26.csv
+│   └── hourly-2026-12-26.csv
 └── .github/workflows/when-space-drops-cache-docs.yml + .github/validate.py
 ```
 
 ## Ehrliche Grenzen
 
-Ein Operator, eine Flotte, vier bezahlte Tage plus vier frühere Tage, aggregierte Zähler je
-Sitzung und Task. Die Zähler tragen keine Zeitstempel pro Call; eine Differenz "vor und nach der
-Kompaktion" lässt sich aus der Stunden-Aggregation nicht isolieren, und Kind-Sitzungen mit frischem
-Prefix ziehen dieselben Zahlen nach unten. Die Kosten sind eine Client-Schätzung. Nichts hier
-beweist, dass Komprimierung immer falsch ist - es zeigt, wann sie sich nicht bezahlt.
+Ein Operator, eine Flotte, acht Kalendertage (sieben volle Tage plus die ersten 90 Minuten des
+achten), aggregierte Zähler je Sitzung und Task. Die Zähler tragen keine Zeitstempel pro Call; eine
+Differenz "vor und nach der Kompaktion" lässt sich aus der Stunden-Aggregation nicht isolieren, und
+Kind-Sitzungen mit frischem Prefix ziehen dieselben Zahlen nach unten. Die Kosten sind eine
+Client-Schätzung. Nichts hier beweist, dass Komprimierung immer falsch ist - es zeigt, wann sie
+sich nicht bezahlt.
 
 ## Entwicklung & Provenienz
 

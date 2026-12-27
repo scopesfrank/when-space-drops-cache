@@ -13,8 +13,8 @@ prompt-cache prefix.
 
 ## The one-sentence version
 
-Freeing context space moves the cost onto the cache: over eight days the compressor's own requests
-were **4.7% of all API calls, but 10.7% of the uncached input tokens, 31.7% of the output tokens
+Freeing context space moves the cost onto the cache: over the eight-calendar-day window (seven full
+days plus the first 90 minutes of the eighth) the compressor's own requests were **4.7% of all API calls, but 10.7% of the uncached input tokens, 31.7% of the output tokens
 and 11.1% of the spend - with a 9.9% cache-hit share against 92.1% for everything else.**
 
 ## The neutral comparison values
@@ -59,13 +59,15 @@ measured 91.3% baseline only 965,209 of them would have been paid at full price 
 
 Raw values: [data/reference-classes.csv](data/reference-classes.csv),
 [data/daily.csv](data/daily.csv), [data/by-model-2026-12-26.csv](data/by-model-2026-12-26.csv),
-[data/compression-sessions-2026-12-26.csv](data/compression-sessions-2026-12-26.csv).
+[data/compression-sessions-2026-12-26.csv](data/compression-sessions-2026-12-26.csv),
+[data/per-call-2026-12-26.csv](data/per-call-2026-12-26.csv),
+[data/split-2026-12-26.csv](data/split-2026-12-26.csv),
+[data/hourly-2026-12-26.csv](data/hourly-2026-12-26.csv).
 
 ## Why space costs cache
 
 - Prompt caching is **prefix matching**: a changed message in the middle invalidates the cache for
-  everything behind it (the agent documentation says so verbatim, and the prefix cache works the
-  same way at every provider).
+  everything behind it (the agent documentation says so verbatim).
 - In this agent, the system prompt is built once per session and rebuilt **only on context
   compression** - the code comment calls that out as the reason the prefix cache stays warm.
 - The compression request itself is a **one-shot request**: no tools, one user turn, so the cache
@@ -79,7 +81,8 @@ Raw values: [data/reference-classes.csv](data/reference-classes.csv),
 Auto-compression is off in the local configuration (`compression.enabled: false`, threshold kept at
 `64000` without effect). A session is cut by hand: a compact starter file (problems -> solutions,
 plus the last answer verbatim) opens the next session, and the old transcript stays in the session
-list. The first 90 minutes after the switch: 0 compression calls, 97.6% hit share over 304 calls.
+list. The first 90 minutes after the switch: 0 compression calls, 97.6% hit share over 304 calls (a
+reading, not a controlled experiment).
 
 ## Read the full case study
 
@@ -88,7 +91,7 @@ list. The first 90 minutes after the switch: 0 compression calls, 97.6% hit shar
 | Full document | [docs/case-study.md](docs/case-study.md) | [docs/case-study.de.md](docs/case-study.de.md) |
 
 The case study adds the mechanism, the break-even arithmetic (one compaction pays back only after
-11 to 87 further turns, depending on the cache price), the honest attribution (delegated child
+7 to 87 further turns, depending on the cache price), the honest attribution (delegated child
 sessions were the largest single driver that day) and an evidence-status table for every claim.
 
 ## Repository layout
@@ -107,17 +110,20 @@ sessions were the largest single driver that day) and an evidence-status table f
 │   ├── reference-classes.csv
 │   ├── daily.csv
 │   ├── by-model-2026-12-26.csv
-│   └── compression-sessions-2026-12-26.csv
+│   ├── compression-sessions-2026-12-26.csv
+│   ├── per-call-2026-12-26.csv
+│   ├── split-2026-12-26.csv
+│   └── hourly-2026-12-26.csv
 └── .github/workflows/when-space-drops-cache-docs.yml + .github/validate.py
 ```
 
 ## Honest limits
 
-One operator, one fleet, four paid days plus four earlier days, aggregated counters per session and
-task. The counters carry no per-call timestamps, so a "before and after the compaction" delta cannot
-be isolated from the hourly roll-up, and child sessions with fresh prefixes pull the same numbers
-down. Cost is the client's estimate. Nothing here proves compression is always wrong - it shows when
-it does not pay.
+One operator, one fleet, eight calendar days (seven full days plus the first 90 minutes of the
+eighth), aggregated counters per session and task. The counters carry no per-call timestamps, so a
+"before and after the compaction" delta cannot be isolated from the hourly roll-up, and child
+sessions with fresh prefixes pull the same numbers down. Cost is the client's estimate. Nothing
+here proves compression is always wrong - it shows when it does not pay.
 
 ## Development & provenance
 

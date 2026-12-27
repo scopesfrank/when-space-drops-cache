@@ -25,7 +25,7 @@
   <!-- Event marker -->
   <line x1="24" y1="176" x2="876" y2="176" stroke="#475569" stroke-dasharray="4 4"/>
   <rect x="300" y="164" width="300" height="24" rx="12" fill="#7c2d12" stroke="#f97316"/>
-  <text x="450" y="180" fill="#ffedd5" font-family="Segoe UI, Arial, sans-serif" font-size="12" text-anchor="middle">compaction: turns 1-20 replaced by a summary</text>
+  <text x="450" y="180" fill="#ffedd5" font-family="Segoe UI, Arial, sans-serif" font-size="12" text-anchor="middle">compaction: turns 1-18 replaced by a summary</text>
 
   <!-- Row 2: cold prefix -->
   <text x="24" y="222" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="13">After compaction - the middle was rewritten, so the prefix changed</text>

@@ -34,8 +34,8 @@ for summarisation calls, plus small auxiliary classes such as title generation).
 `api_call_count`, `input_tokens` (uncached prompt tokens), `cache_read_tokens`, `output_tokens`,
 `estimated_cost_usd`, `first_seen`.
 
-**Window.** `2026-12-20 00:00` to `2026-12-27 01:30` local time. 2026-12-27 is a partial day
-(90 minutes) and is labelled as such.
+**Window.** `2026-12-20 00:00` to `2026-12-27 01:30` local time - eight calendar days: seven full
+days plus the first 90 minutes of the eighth. 2026-12-27 is a partial day and is labelled as such.
 
 **Definitions.**
 
@@ -48,10 +48,10 @@ for summarisation calls, plus small auxiliary classes such as title generation).
 - Rows are per session and task, not per call: there are no per-call timestamps, so hourly numbers
   come from bucketing the aggregated rows by their first seen time. Treat them as indicative.
 
-**Sanitisation.** Session identifiers were replaced by ranked labels (`S01`...`S12`), profile and
+**Sanitisation.** Session identifiers were replaced by ranked labels (`S01`...`S27`), profile and
 bot names are not published, model names are kept because price and cache behaviour depend on
-them. All four data files ship with the repository; every table in this document can be recomputed
-from them.
+them. The data files in `data/` ship with the repository; every table in this document can be
+recomputed from them (hit share, per-call averages and break-even are arithmetic on those files).
 
 ## 3. The neutral comparison values
 
@@ -87,11 +87,12 @@ is negligible (0.1%).
 
 Two observations that survive the noise:
 
-- The compressor's hit share is **5.6% to 16.2% on every single day**; the main chat is 88-97% every
+- The compressor's hit share is **4.7% to 16.2% on every single day**; the main chat is 88-97% every
   day. That gap does not depend on which day you pick.
-- The two days with the most compression calls (25.12. with 113, 26.12. with 319) are also the two
-  days with the highest spend and the lowest overall hit share of the busy days. That is a
-  correlation over two data points, not a proof - see section 6.
+- The day with the most compression calls (26.12. with 319) is also the day with the lowest overall
+  hit share of the seven full days (88.7%). The day with the lowest hit share of all, 22.12.
+  (87.7%), had only 31 compression calls. Over eight days the correlation therefore does **not**
+  carry - see section 6 for what else drives the number.
 
 ### 3.3 Same day, same model (2026-12-26)
 
@@ -109,7 +110,8 @@ The gap holds inside both models. It is not a model-mix artefact.
 
 ### 3.4 Per-session spread on 2026-12-26
 
-The 319 compression calls of that day were spread over 27 sessions; the top four alone carried 161:
+The 319 compression calls of that day were spread over 27 sessions; the top four alone carried 161
+(the full list is in `data/compression-sessions-2026-12-26.csv`):
 
 | Session | Compression calls | Uncached input | Cache read | Hit share | Output | Est. cost |
 |---|---:|---:|---:|---:|---:|---:|
@@ -139,7 +141,7 @@ Three mechanisms, each documented in the agent's own source and documentation:
    design patterns"). A compaction does exactly that: it replaces a range of messages with a
    summary. The same documentation notes the system-prompt breakpoint survives and the rolling
    window re-establishes caching within one or two turns - which is why the main chat still shows
-   89-94% and does not collapse to zero.
+   88-97% and does not collapse to zero.
 2. **System-prompt rebuild.** `agent/system_prompt.py` builds the prompt once per session and
    rebuilds it *only* on context compression; the module docstring gives the reason: *"so the
    upstream prefix cache stays warm"*. Every compaction therefore also re-renders the volatile tier
@@ -154,7 +156,8 @@ the summary as output tokens, and the rewritten transcript is a cold prefix for 
 
 ## 5. Too early, too often - the arithmetic
 
-Measured on 2026-12-26 (319 compression calls):
+Measured on 2026-12-26 (319 compression calls; raw sums and per-call averages in
+`data/per-call-2026-12-26.csv`):
 
 | | Compression call | Ordinary main-chat call |
 |---|---:|---:|
@@ -177,13 +180,14 @@ ratio), `S = 6,300` (measured mean output per compression call), prices per 1M t
 | Price scenario | Input | Cache read | Output | Ratio | Break-even |
 |---|---:|---:|---:|---:|---:|
 | A: catalogue list price of a cheap model | 0.14 | 0.0028 | 0.28 | 50:1 | **87 turns** |
-| B: prices implied by the client estimate for the main model | 0.034 | 0.0091 | 0.395 | 4:1 | **11 turns** |
-| C: conservative 4:1 on the cheap model | 0.14 | 0.035 | 0.28 | 4:1 | **7 turns** |
+| B: conservative 4:1 on the cheap model | 0.14 | 0.035 | 0.28 | 4:1 | **7 turns** |
 
 Scenario A is exact for `xiaomi/mimo-v2.6-flash` (catalogue price reproduces the recorded cost to
-the last digit on that day's rows). Scenario B is a fit to the client's own estimates for
-`deepseek/deepseek-v4.1-flash-1214` and is only indicative (mean relative error 37% over 106 rows).
-The honest reading: **the break-even is between roughly one and nine dozen turns.** A session that
+the last digit on that day's rows). Scenario B is the deliberately conservative floor: if a cached
+read cost a quarter of a fresh input token instead of 1/50, the break-even shrinks to 7 turns. A
+fit of the recorded deepseek costs gave a 4:1 ratio as well; it is not published as a scenario
+because its per-row error is too large (37% mean relative error over 106 rows) to carry a day total.
+The honest reading: **the break-even is between roughly seven and nearly ninety turns.** A session that
 compacts every 10 to 30 turns never gets there, and every compaction before that point is a net
 loss against simply carrying the cached context. The configuration that was measured
 (`threshold_tokens: 64000`, `target_ratio: 0.20`) promises the opposite: with 5-8k tokens of new
@@ -192,42 +196,56 @@ content per turn, a long session reaches the next trigger within roughly ten tur
 ## 6. What else moved the number
 
 Attribution on 2026-12-26, from the same rows, split by session kind (main-chat sessions have ids
-with the local prefix, delegated child sessions do not):
+with the local prefix, delegated child sessions do not; `data/split-2026-12-26.csv`):
 
 | Session kind | Calls | Hit share | Est. cost |
 |---|---:|---:|---:|
 | Local (main-chat) sessions | 2,859 | 90.5% | $3.43 |
 | Delegated child sessions | 998 | 84.5% | $3.57 |
 
-**The largest single driver of that day's cache drop was not compensation - it was delegation.**
+**The largest single driver of that day's cache drop was not compression - it was delegation.**
 Each child session starts with a fresh prefix: it has to write its own cache and pays full price for
 its system prompt before it ever gets a hit. Nearly 1,000 calls at 84.5% cost more than the
 compressor's 714 calls over eight days.
 
 A specialist bot profile that ran heavily that day is **not** a cache problem either: 913 calls,
-95.0% hit share, $1.10. It is volume, not cache.
+95.0% hit share, $1.10 (`data/split-2026-12-26.csv`, third row). It is volume, not cache.
 
-So the honest statement is: compression is the **cache-cheapest class by a wide margin** (9.9% vs
+So the honest statement is: compression is **the class with by far the lowest cache-hit share** (9.9% vs
 92.1% span over eight days, in both models, on every day) and it is **one of two** prefix-rewriting
 drivers; delegation is the other and was larger on the peak day. The two cannot be separated
 cleanly in aggregated counters - a child session that compresses is counted once as child and once
 as compression. Section 8 records that as a limit instead of hiding it.
 
-Within-day hourly numbers on 2026-12-26 (all tasks, buckets by first-seen):
+Within-day hourly numbers on 2026-12-26 (all tasks, buckets by first-seen; all 18 hours with calls,
+summing to the day's 3,857 calls and 319 compression calls; `data/hourly-2026-12-26.csv`):
 
 | Hour | Calls | Hit share | Compression calls |
 |---|---:|---:|---:|
-| 14:00 | 139 | 90.9% | 0 |
-| 15:00 | 141 | 92.0% | 13 |
-| 16:00 | 226 | 92.1% | 10 |
-| 17:00 | 209 | 84.4% | 24 |
-| 18:00 | 490 | 82.5% | 27 |
-| 19:00 | 142 | 86.2% | 60 |
-| 21:00 | 779 | 85.1% | 87 |
+| 00 | 86 | 93.6% | 0 |
+| 01 | 534 | 91.8% | 37 |
+| 03 | 6 | 99.9% | 0 |
+| 04 | 10 | 93.2% | 0 |
+| 05 | 45 | 88.0% | 4 |
+| 06 | 2 | 100.0% | 0 |
+| 08 | 6 | 74.6% | 0 |
+| 11 | 815 | 94.8% | 8 |
+| 12 | 43 | 54.1% | 34 |
+| 14 | 139 | 90.9% | 0 |
+| 15 | 141 | 92.0% | 13 |
+| 16 | 226 | 92.1% | 10 |
+| 17 | 209 | 84.4% | 24 |
+| 18 | 490 | 82.5% | 27 |
+| 19 | 142 | 86.2% | 60 |
+| 21 | 779 | 85.1% | 87 |
+| 22 | 32 | 89.5% | 0 |
+| 23 | 152 | 86.3% | 15 |
 
-The two hours with the most compressions (19:00, 21:00) also show low hit shares, but 21:00 also had
-the most calls of the day - consistent with delegation, not with a clean compression signal. Treat
-this table as context, not as evidence.
+The clearest hour is 12:00: 43 calls, 34 of them compression calls, 54.1% hit share. The busiest
+hour, 11:00 (815 calls), sits at 94.8% with only 8 compression calls, and 21:00 combines 87
+compression calls with 779 calls at 85.1% - consistent with delegation as well. Hour buckets come
+from the first-seen time of aggregated rows, so they are indicative; treat this table as context,
+not as evidence.
 
 ## 7. What was changed
 
@@ -254,14 +272,15 @@ this table as context, not as evidence.
 | A compaction invalidates the cache behind the rewritten range | agent documentation section "Cache-aware design patterns" (quoted in section 4) | documented behaviour, not re-measured here |
 | The system prompt is rebuilt only on compression | module docstring of the system-prompt builder (quoted in section 4) | source code statement |
 | Compression requests are classified as one-shot / unreadable from cache | `is_one_shot_request` in the cache module (quoted in section 4) | source code statement |
-| One compaction only pays back after 7 to 87 further turns | break-even formula in section 5 with three price scenarios | illustrative arithmetic, assumptions listed |
+| One compaction only pays back after 7 to 87 further turns | break-even formula in section 5 with two price scenarios | illustrative arithmetic, assumptions listed |
 | Compression caused the drop in the day's overall hit share | section 6 | **not established** - delegation was larger that day |
 | Turning auto-compression off improves the hit share | section 7, 90 minutes, 304 calls | weak (partial day, confounded) |
 | Results generalise beyond this fleet | - | not claimed |
 
 ## 9. Reproduce it
 
-The four CSVs in `data/` are the complete dataset behind every table above. To rebuild them from
+The CSVs in `data/` are the complete dataset behind every table above (hit share, per-call
+averages and break-even are arithmetic on them). To rebuild them from
 a local agent state database, aggregate `session_model_usage` grouped by day and task class:
 
 ```sql

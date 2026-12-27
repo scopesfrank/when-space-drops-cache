@@ -13,7 +13,7 @@ reconstructed system.)
 - **Content:** no prompts, no message text, no tool output, no summaries.
 - **Environment:** no absolute filesystem paths, hostnames, usernames, or machine identifiers.
 - **Channels and sessions:** no chat, channel, board, or session identifiers. Per-session rows use
-  ranked labels (`S01`...`S12`), which carry no time or identity information.
+  ranked labels (`S01`...`S27`), which carry no time or identity information.
 - **Secrets:** no API keys, tokens, passwords, or any credential material.
 - **Live data:** no runtime state, no event ids, no raw database rows.
 
