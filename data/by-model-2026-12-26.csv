@@ -1,0 +1,5 @@
+model,class,calls,prompt_tokens_uncached,cache_read_tokens,cache_hit_share_pct,output_tokens,estimated_cost_usd
+deepseek/deepseek-v4.1-flash-1214,non_compression,"1,022","7,865,219","55,687,604",87.6,653501,1.225
+deepseek/deepseek-v4.1-flash-1214,compression,115,"1,176,559",181096,13.3,918284,0.119
+xiaomi/mimo-v2.6-flash,non_compression,"2,516","19,613,219","183,139,981",90.3,"6,511,113",5.082
+xiaomi/mimo-v2.6-flash,compression,204,"1,900,591",412158,17.8,"1,084,529",0.571

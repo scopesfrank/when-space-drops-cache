@@ -1,0 +1,297 @@
+# When space drops cache
+
+*Prompt-Cache-Ökonomie der Kontext-Komprimierung in einer lang laufenden Agenten-Sitzung.*
+
+Sanitisierte Engineering-Fallstudie, 27.12.2026. Nur aggregierte Zähler - keine Prompts, kein
+Nachrichtentext, keine Session-IDs, keine Pfade, keine Zugangsdaten.
+Siehe [DISCLAIMER.md](../DISCLAIMER.md) und [SECURITY.md](../SECURITY.md).
+
+---
+
+## 1. Die Sitzung, die teuer wurde
+
+Ein einzelner Operator betreibt eine Flotte langlebiger Agenten-Profile auf einer Maschine: einen
+Hauptchat, mehrere Spezialisten-Profile, delegierte Unter-Sitzungen und geplante Jobs. Alle Profile
+sprechen über ein Gateway mit Modellanbietern. Der Anbieter rechnet **gecachte Prompt-Tokens zu
+einem Bruchteil des vollen Input-Preises** ab, und der Agent ist darauf gebaut: System-Prompt, Tools
+und Konversation gehen als stabiler Prefix raus, damit der Anbieter ihn wiederverwenden kann.
+
+Die Flotte lief tagelang mit **automatischer Kontext-Komprimierung**: Sobald eine Sitzung eine
+Token-Schwelle überschritt, ersetzte der Agent die Mitte des Transkripts durch eine vom Modell
+geschriebene Zusammenfassung und machte weiter. Über acht Tage lief der Kompressor **714 Mal**.
+
+Im selben Zeitraum lag die Cache-Trefferquote gewöhnlicher Calls bei 92,1 %. Die Calls des
+Kompressors lagen bei 9,9 % - und erzeugten ein Drittel aller Output-Tokens. Das ist die
+Beobachtung, um die es hier geht.
+
+![Prefix-Cache vor und nach der Kompaktion](diagrams/prefix-cache.svg)
+
+## 2. Wie die Zahlen entstanden sind
+
+**Quelle.** Eine lokale SQLite-State-Datenbank der Agenten-Runtime, Tabelle `session_model_usage`.
+Jede Zeile aggregiert eine Sitzung, ein Modell und eine Task-Klasse (`''` für gewöhnliche Turns,
+`'compression'` für Zusammenfassungen, dazu kleine Hilfsklassen wie Titel-Erzeugung). Genutzte
+Spalten: `api_call_count`, `input_tokens` (ungecachte Prompt-Tokens), `cache_read_tokens`,
+`output_tokens`, `estimated_cost_usd`, `first_seen`.
+
+**Fenster.** `2026-12-20 00:00` bis `2026-12-27 01:30` Ortszeit. Der 27.12. ist ein Teil-Tag
+(90 Minuten) und als solcher gekennzeichnet.
+
+**Definitionen.**
+
+- `cache_hit_share = cache_read_tokens / (input_tokens + cache_read_tokens)`. Die Runtime speichert
+  ungecachte Prompt-Tokens in `input_tokens`, der Nenner ist also der ganze Prompt.
+- *Kompression* = Zeilen mit `task = 'compression'`; *Nicht-Kompression* = alle anderen Task-Klassen.
+- *Hauptchat* (in der Tages-Tabelle) = Zeilen mit leerer Task-Klasse.
+- Kosten = die Schätzung des Clients, die pro Zeile gespeichert ist, aufsummiert. **Keine
+  Rechnung**; die Preistabelle der Runtime auf die Token-Zahlen angewandt. Preis-Snapshots des
+  Anbieters können abweichen.
+- Zeilen sind pro Sitzung und Task, nicht pro Call: es gibt keine Zeitstempel pro Call, deshalb
+  entstehen Stundenwerte durch Bündeln der aggregierten Zeilen nach ihrer Erst-Sichtung. Als
+  indikativ lesen.
+
+**Sanitisierung.** Session-IDs wurden durch Rang-Labels ersetzt (`S01`...`S12`), Profil- und
+Bot-Namen werden nicht veröffentlicht, Modellnamen bleiben, weil Preis und Cache-Verhalten von
+ihnen abhängen. Alle vier Datendateien liegen im Repository; jede Tabelle hier lässt sich daraus
+nachrechnen.
+
+## 3. Die neutralen Vergleichswerte
+
+Wichtig ist nicht eine einzelne Zahl, sondern eine faire Basis. Drei Vergleiche sind ohne
+Zusatzannahmen möglich: nach Task-Klasse über das ganze Fenster, pro Tag, und pro Modell innerhalb
+eines Tages.
+
+### 3.1 Task-Klasse, acht Tage
+
+| Klasse | Calls | Uncached Input | Cache-Read | Trefferquote | Output | Gesch. Kosten |
+|---|---:|---:|---:|---:|---:|---:|
+| Alle Calls | 15.214 | 93.441.171 | 975.300.795 | **91,3 %** | 19.944.236 | 27,84 $ |
+| Nicht-Kompression | 14.500 | 83.448.375 | 974.199.238 | **92,1 %** | 13.616.303 | 24,74 $ |
+| Kompression | 714 | 9.992.796 | 1.101.557 | **9,9 %** | 6.327.933 | 3,10 $ |
+| *Anteil der Kompression* | *4,7 %* | *10,7 %* | *0,1 %* | | *31,7 %* | *11,1 %* |
+
+Kompression ist ein kleiner Anteil der Calls und ein großer Anteil von allem, was teuer ist: mehr
+als jeder zehnte ungecachte Input-Token, fast jeder dritte Output-Token und 11,1 % der Ausgaben.
+Ihr gecachter Anteil ist vernachlässigbar (0,1 %).
+
+### 3.2 Tag für Tag (gleiche Rechnung, keine Modell-Mix-Korrektur)
+
+| Datum | Calls | Treffer | Hauptchat | Kompressions-Calls | Kompression |
+|---|---:|---:|---:|---:|---:|
+| 2026-12-20 | 1.661 | 92,9 % | 94,1 % | 69 | 5,6 % |
+| 2026-12-21 | 2.272 | 91,9 % | 93,1 % | 89 | 6,7 % |
+| 2026-12-22 | 1.321 | 87,7 % | 88,2 % | 31 | 4,7 % |
+| 2026-12-23 | 1.835 | 90,7 % | 91,5 % | 66 | 6,8 % |
+| 2026-12-24 | 748 | 93,5 % | 94,1 % | 27 | 9,8 % |
+| 2026-12-25 | 3.216 | 93,3 % | 93,9 % | 113 | 7,6 % |
+| 2026-12-26 | 3.857 | 88,7 % | 89,4 % | 319 | 16,2 % |
+| 2026-12-27 (00:00-01:30) | 304 | 97,6 % | 97,4 % | 0 | n/a |
+
+Zwei Beobachtungen überleben das Rauschen:
+
+- Die Trefferquote des Kompressors liegt **an jedem einzelnen Tag zwischen 5,6 % und 16,2 %**; der
+  Hauptchat liegt an jedem Tag bei 88-97 %. Diese Lücke hängt nicht davon ab, welchen Tag man
+  wählt.
+- Die zwei Tage mit den meisten Kompressions-Calls (25.12. mit 113, 26.12. mit 319) sind auch die
+  zwei Tage mit den höchsten Ausgaben und der niedrigsten Gesamt-Trefferquote der vollen Tage. Das
+  ist eine Korrelation über zwei Datenpunkte, kein Beweis - siehe Abschnitt 6.
+
+### 3.3 Gleicher Tag, gleiches Modell (2026-12-26)
+
+Modell-Identität ist Teil des Cache-Keys und Preise unterscheiden sich pro Modell, deshalb hält
+der sauberste Vergleich das Modell fest:
+
+| Modell | Klasse | Calls | Uncached Input | Cache-Read | Trefferquote | Gesch. Kosten |
+|---|---|---:|---:|---:|---:|---:|
+| deepseek/deepseek-v4.1-flash-1214 | Nicht-Kompression | 1.022 | 7.865.219 | 55.687.604 | 87,6 % | 1,225 $ |
+| deepseek/deepseek-v4.1-flash-1214 | Kompression | 115 | 1.176.559 | 181.096 | 13,3 % | 0,119 $ |
+| xiaomi/mimo-v2.6-flash | Nicht-Kompression | 2.516 | 19.613.219 | 183.139.981 | 90,3 % | 5,082 $ |
+| xiaomi/mimo-v2.6-flash | Kompression | 204 | 1.900.591 | 412.158 | 17,8 % | 0,571 $ |
+
+Die Lücke hält in beiden Modellen. Sie ist kein Modell-Mix-Artefakt.
+
+### 3.4 Streuung über die Sitzungen am 2026-12-26
+
+Die 319 Kompressions-Calls jenes Tages verteilten sich auf 27 Sitzungen; die vier stärksten allein
+trugen 161:
+
+| Sitzung | Kompressions-Calls | Uncached Input | Cache-Read | Trefferquote | Output | Gesch. Kosten |
+|---|---:|---:|---:|---:|---:|---:|
+| S01 | 53 | 482.623 | 84.224 | 14,9 % | 405.364 | 0,052 $ |
+| S02 | 37 | 517.745 | 34.816 | 6,3 % | 249.618 | 0,142 $ |
+| S03 | 37 | 452.853 | 81.016 | 15,2 % | 202.443 | 0,114 $ |
+| S04 | 34 | 357.769 | 53.888 | 13,1 % | 271.232 | 0,035 $ |
+
+Dreiundfünfzig Kompaktionen an einem Tag in einer einzigen Sitzung sind das Muster "zu viel, zu
+früh" in Reinform: jede von ihnen hat dieselbe Konversation erneut neu geschrieben.
+
+### 3.5 Gegenrechnung auf denselben Zeilen
+
+Die Kompressions-Requests bewegten **11.094.353** Prompt-Tokens (ungecacht + gecacht). Wären sie
+mit der gemessenen Basis von 91,3 % Cache-Treffern aller Calls bedient worden, wären davon nur
+**965.209** Tokens zum Vollpreis angefallen. Bezahlt wurden **9.992.796** - Faktor **10,4**, also
+9.027.587 ungecachte Input-Tokens, die ein warmer Prefix vermieden hätte. Das ist Arithmetik auf
+den gemessenen Token-Zahlen; sie unterstellt, dass die Basis-Trefferquote die richtige Referenz
+ist - genau das kann ein Kompressor-Request strukturell nicht haben (Abschnitt 4).
+
+## 4. Warum Komprimierung cache-feindlich ist
+
+Drei Mechanismen, jeder in Quellcode und Doku des Agenten belegt:
+
+1. **Prefix-Matching.** Cache-Treffer verlangen einen passenden Prefix. *"Adding or removing
+   messages in the middle invalidates the cache for everything after"* (Doku, Abschnitt
+   "Cache-aware design patterns"). Genau das tut eine Kompaktion: sie ersetzt eine Spanne von
+   Nachrichten durch eine Zusammenfassung. Dieselbe Doku hält fest, dass der System-Prompt-Breakpoint
+   überlebt und das rollierende Fenster den Cache innerhalb von ein bis zwei Turns wieder aufbaut -
+   deshalb liegt der Hauptchat weiter bei 89-94 % und fällt nicht auf null.
+2. **System-Prompt-Neuaufbau.** `agent/system_prompt.py` baut den Prompt einmal pro Sitzung und nur
+   bei Kontext-Komprimierung neu; der Modul-Docstring nennt den Grund: *"so the upstream prefix cache
+   stays warm"*. Jede Kompaktion rendert damit auch die volatile Schicht (Skills-Index, Memory,
+   Zeitstempel-Zeile) neu - eine zweite Änderung am Prefix.
+3. **Die Zusammenfassung ist ein One-Shot-Request.** `is_one_shot_request()` im Cache-Modul liefert
+   wahr für Requests, die *"no later call can read back from cache: no tools, no assistant/tool
+   turns, at most one user turn (compression summaries, titles, MoA synthesis)"*. Ein Cache-Marker
+   dort *"only buys a cache write ... that nothing ever reads"*. Kompression wird dort ausdrücklich
+   genannt.
+
+Eine Kompaktion kostet also dreifach: sie zahlt den Vollpreis für die Spanne, die sie
+zusammenfasst, sie schreibt die Zusammenfassung als Output-Tokens, und das umgeschriebene
+Transkript ist für den nächsten Turn ein kalter Prefix.
+
+## 5. Zu früh, zu oft - die Rechnung
+
+Gemessen am 2026-12-26 (319 Kompressions-Calls):
+
+| | Kompressions-Call | Gewöhnlicher Hauptchat-Call |
+|---|---:|---:|
+| Prompt-Tokens pro Call | 11.506 | 77.286 |
+| Output-Tokens pro Call | 6.278 | 2.152 |
+
+Der Kompressor ist kurz und output-lastig, der gewöhnliche Turn lang und input-lastig. Deshalb ist
+eine Kompaktion pro Call billig und pro Ereignis teuer, sobald der Prefix neu aufgebaut werden muss.
+
+Break-Even-Illustration. Eine Kompaktion eines Kontexts von `C` Tokens kostet `C * P_in` (der
+Zusammenfasser liest die Spanne) plus `S * P_out` (die Zusammenfassung) plus `C_r * P_in` (der
+umgeschriebene Prefix ist im nächsten Turn kalt). Jeder folgende Turn spart
+`(C - C_r) * P_cache_read`. Nach wie vielen Turns ist das bezahlt?
+
+`turns = (C * P_in + S * P_out + C_r * P_in) / ((C - C_r) * P_cache_read)`
+
+Mit `C = 64.000` (konfigurierte Schwelle), `C_r = 12.800` (20 % von `C`, konfiguriertes
+Ziel-Verhältnis), `S = 6.300` (gemessener Mittelwert Output pro Kompressions-Call), Preise pro 1M
+Tokens:
+
+| Preis-Szenario | Input | Cache-Read | Output | Verhältnis | Break-Even |
+|---|---:|---:|---:|---:|---:|
+| A: Listenpreis eines günstigen Modells | 0,14 | 0,0028 | 0,28 | 50:1 | **87 Turns** |
+| B: Preise implizit aus der Client-Schätzung für das Hauptmodell | 0,034 | 0,0091 | 0,395 | 4:1 | **11 Turns** |
+| C: konservativ 4:1 auf dem günstigen Modell | 0,14 | 0,035 | 0,28 | 4:1 | **7 Turns** |
+
+Szenario A stimmt für `xiaomi/mimo-v2.6-flash` exakt (der Listenpreis reproduziert die gespeicherten
+Kosten an jenem Tag auf die letzte Stelle). Szenario B ist ein Fit an die Client-Schätzungen für
+`deepseek/deepseek-v4.1-flash-1214` und nur indikativ (mittlerer relativer Fehler 37 % über 106
+Zeilen). Die ehrliche Lesart: **der Break-Even liegt zwischen etwa einem und neun Dutzend Turns.**
+Eine Sitzung, die alle 10 bis 30 Turns komprimiert, erreicht ihn nie, und jede Kompaktion davor ist
+ein Nettoverlust gegenüber dem einfachen Weiterführen des gecachten Kontexts. Die gemessene
+Konfiguration (`threshold_tokens: 64000`, `target_ratio: 0.20`) verspricht das Gegenteil: bei 5-8k
+neuen Tokens pro Turn erreicht eine lange Sitzung den nächsten Trigger in etwa zehn Turns.
+
+## 6. Was die Zahl sonst noch bewegt hat
+
+Zuordnung am 2026-12-26 aus denselben Zeilen, getrennt nach Sitzungsart (Hauptchat-Sitzungen haben
+IDs mit lokalem Prefix, delegierte Kind-Sitzungen nicht):
+
+| Sitzungsart | Calls | Trefferquote | Gesch. Kosten |
+|---|---:|---:|---:|
+| Lokale (Hauptchat-)Sitzungen | 2.859 | 90,5 % | 3,43 $ |
+| Delegierte Kind-Sitzungen | 998 | 84,5 % | 3,57 $ |
+
+**Der größte Einzeltreiber des Cache-Einbruchs an diesem Tag war nicht die Kompression - es war
+die Delegation.** Jede Kind-Sitzung startet mit frischem Prefix: sie muss ihren Cache erst
+schreiben und zahlt den System-Prompt zum Vollpreis, bevor sie überhaupt einen Treffer bekommt.
+Knapp 1.000 Calls zu 84,5 % kosteten mehr als die 714 Kompressions-Calls über acht Tage.
+
+Ein Spezialisten-Bot-Profil, das an diesem Tag viel lief, ist **kein** Cache-Problem: 913 Calls,
+95,0 % Trefferquote, 1,10 $. Das ist Volumen, nicht Cache.
+
+Die ehrliche Aussage lautet daher: Kompression ist die **mit Abstand cache-teuerste Klasse** (9,9 %
+gegen 92,1 % über acht Tage, in beiden Modellen, an jedem Tag) und sie ist **einer von zwei**
+Prefix-neu-schreibenden Treibern; Delegation ist der andere und war am Spitzentag größer. Sauber
+trennen lassen sich die beiden in aggregierten Zählern nicht - eine Kind-Sitzung, die komprimiert,
+zählt einmal als Kind und einmal als Kompression. Abschnitt 8 hält das als Grenze fest, statt es
+zu verstecken.
+
+Stundenwerte am 2026-12-26 (alle Tasks, Bündelung nach Erst-Sichtung):
+
+| Stunde | Calls | Trefferquote | Kompressions-Calls |
+|---|---:|---:|---:|
+| 14:00 | 139 | 90,9 % | 0 |
+| 15:00 | 141 | 92,0 % | 13 |
+| 16:00 | 226 | 92,1 % | 10 |
+| 17:00 | 209 | 84,4 % | 24 |
+| 18:00 | 490 | 82,5 % | 27 |
+| 19:00 | 142 | 86,2 % | 60 |
+| 21:00 | 779 | 85,1 % | 87 |
+
+Die zwei Stunden mit den meisten Kompressionen (19:00, 21:00) zeigen auch niedrige Trefferquoten,
+aber 21:00 hatte zugleich die meisten Calls des Tages - konsistent mit Delegation, nicht mit einem
+sauberen Kompressions-Signal. Diese Tabelle ist Kontext, kein Beleg.
+
+## 7. Was geändert wurde
+
+- **Auto-Komprimierung aus** in der lokalen Konfiguration: `compression.enabled: false`. Die
+  Schwelle (`threshold_tokens: 64000`) bleibt in der Datei, wirkt aber nicht, solange der Schalter
+  aus ist. Neue Sitzungen übernehmen die Einstellung; eine laufende behält das alte Verhalten bis
+  zum Neustart.
+- **Sitzungsschnitt von Hand stattdessen.** Eine knappe Starter-Datei (Auftrag, Probleme -> Lösungen,
+  offene Punkte, letzte Antwort wörtlich) eröffnet die nächste Sitzung, das alte Transkript bleibt
+  in der Sitzungsliste und lässt sich fortsetzen. Das tauscht ein verlustbehaftetes In-Place-Rewrite
+  gegen eine bewusste Grenze mit bekanntem, kleinem Prefix.
+- **Wie die ersten 90 Minuten aussehen:** 2026-12-27 00:00-01:30, 304 Calls, 0 Kompressions-Calls,
+  97,6 % Trefferquote, 0,564 $. Das ist ein Teil-Tag und enthält die Sitzung, die die Änderung
+  gemacht hat - ein Messwert, kein kontrolliertes Vorher/Nachher-Experiment.
+
+![Prefix-Cache vor und nach der Kompaktion](diagrams/prefix-cache.svg)
+
+## 8. Evidenz-Status
+
+| Aussage | Beleg in diesem Repository | Stärke |
+|---|---|---|
+| Kompressions-Calls haben eine weit niedrigere Trefferquote als andere Calls | `data/reference-classes.csv`, `data/daily.csv`, `data/by-model-2026-12-26.csv` | gemessen (8 Tage, zwei Modelle) |
+| Kompression trägt einen überproportionalen Anteil an ungecachtem Input, Output und Kosten | `data/reference-classes.csv` | gemessen |
+| Kompression bewegt Prompt-Tokens 10,4x häufiger zum Vollpreis als die Basis | Arithmetik auf `data/reference-classes.csv` | Arithmetik, basissabhängig |
+| Eine Kompaktion invalidiert den Cache hinter der umgeschriebenen Spanne | Agenten-Doku, Abschnitt "Cache-aware design patterns" (zitiert in Abschnitt 4) | dokumentiertes Verhalten, hier nicht nachgemessen |
+| Der System-Prompt wird nur bei Kompression neu gebaut | Modul-Docstring des System-Prompt-Builders (zitiert in Abschnitt 4) | Quellcode-Aussage |
+| Kompressions-Requests sind als One-Shot / nicht aus dem Cache lesbar klassifiziert | `is_one_shot_request` im Cache-Modul (zitiert in Abschnitt 4) | Quellcode-Aussage |
+| Eine Kompaktion zahlt sich erst nach 7 bis 87 weiteren Turns aus | Break-Even-Formel in Abschnitt 5 mit drei Preis-Szenarien | illustrative Rechnung, Annahmen benannt |
+| Kompression hat den Einbruch der Tages-Trefferquote verursacht | Abschnitt 6 | **nicht belegt** - Delegation war an dem Tag größer |
+| Das Abschalten der Auto-Komprimierung verbessert die Trefferquote | Abschnitt 7, 90 Minuten, 304 Calls | schwach (Teil-Tag, konfundiert) |
+| Die Ergebnisse gelten über diese Flotte hinaus | - | nicht behauptet |
+
+## 9. Nachrechnen
+
+Die vier CSVs in `data/` sind der vollständige Datensatz hinter jeder Tabelle oben. Zum
+Neuaufbau aus einer lokalen State-Datenbank `session_model_usage` nach Tag und Task-Klasse
+aggregieren:
+
+```sql
+select strftime('%Y-%m-%d', first_seen, 'unixepoch', 'localtime') as day,
+       sum(api_call_count)            as calls,
+       sum(input_tokens)              as uncached_input,
+       sum(cache_read_tokens)         as cache_read,
+       round(100.0 * sum(cache_read_tokens) /
+             (sum(input_tokens) + sum(cache_read_tokens)), 1) as hit_share_pct,
+       sum(output_tokens)             as output,
+       round(sum(estimated_cost_usd), 3) as cost_usd
+from session_model_usage
+where first_seen >= strftime('%s', '2026-12-20 00:00', 'utc')
+  and first_seen <= strftime('%s', '2026-12-27 01:30', 'utc')
+group by day
+order by day;
+```
+
+Verwandte Lektüre in derselben Reihe: das ADR zu Prompt-Caching und Modell-Routing in
+`scopesfrank/ai-system-architecture`, das die Kostenseite desselben Mechanismus dokumentiert
+(95,6 % Cache-Trefferquote, Blended-Kosten 0,02 $ pro 1M Tokens über 30 Tage). Diese Fallstudie ist
+das Gegenbeispiel: wie derselbe Cache aussieht, wenn ein Prozess den Prefix immer wieder neu
+schreibt.

@@ -1,0 +1,129 @@
+# When space drops cache
+
+[![when-space-drops-cache docs](https://github.com/scopesfrank/when-space-drops-cache/actions/workflows/when-space-drops-cache-docs.yml/badge.svg)](https://github.com/scopesfrank/when-space-drops-cache/actions/workflows/when-space-drops-cache-docs.yml)
+
+**Eine sanitisierte Engineering-Fallstudie darüber, was Kontext-Komprimierung in einer lang
+laufenden, prompt-gecachten Agenten-Sitzung kostet.** Sie dokumentiert anhand gemessener
+Vergleichswerte, wie zu frühes und zu häufiges Komprimieren genau das ausgibt, was die Sitzung
+billig gemacht hat: ein warmer Prompt-Cache-Prefix.
+
+> **Status: sanitisierte Referenz-Fallstudie.** Nur aggregierte Zähler. Keine Prompts, keine
+> Nachrichteninhalte, keine Session-IDs, keine Dateipfade, keine Zugangsdaten, keine Kontodaten.
+> Siehe [DISCLAIMER.md](DISCLAIMER.md) und [SECURITY.md](SECURITY.md).
+
+## Die Ein-Satz-Version
+
+Kontext-Platz freizugeben verlagert die Kosten auf den Cache: Über acht Tage waren die Requests
+des Kompressors **4,7 % aller API-Calls, aber 10,7 % der ungecachten Input-Tokens, 31,7 % der
+Output-Tokens und 11,1 % der Ausgaben - bei 9,9 % Cache-Trefferquote gegen 92,1 % bei allem
+anderen.**
+
+## Die neutralen Vergleichswerte
+
+Alle Zeilen stammen aus derselben Quelle (`session_model_usage` in der lokalen State-Datenbank des
+Agenten), demselben Acht-Tage-Fenster (`2026-12-20 00:00` bis `2026-12-27 01:30`, Ortszeit),
+derselben Definition der Cache-Trefferquote (`cache_read / (uncached_input + cache_read)`) und
+derselben Kostenrechnung (die Schätzung des Clients, keine Rechnung).
+
+| Klasse | Calls | Uncached Input | Cache-Read | Trefferquote | Output | Geschätzte Kosten |
+|---|---:|---:|---:|---:|---:|---:|
+| Alle Calls | 15.214 | 93.441.171 | 975.300.795 | **91,3 %** | 19.944.236 | 27,84 $ |
+| Nicht-Kompressions-Calls | 14.500 | 83.448.375 | 974.199.238 | **92,1 %** | 13.616.303 | 24,74 $ |
+| Kompressions-Calls | 714 | 9.992.796 | 1.101.557 | **9,9 %** | 6.327.933 | 3,10 $ |
+| *Anteil der Kompression* | *4,7 %* | *10,7 %* | *0,1 %* | | *31,7 %* | *11,1 %* |
+
+Derselbe Vergleich Tag für Tag, ohne Modellgenerationen zu mischen:
+
+| Datum | Alle Calls | Hauptchat | Kompressions-Calls | Kompression |
+|---|---:|---:|---:|---:|
+| 2026-12-20 | 92,9 % | 94,1 % | 69 | 5,6 % |
+| 2026-12-21 | 91,9 % | 93,1 % | 89 | 6,7 % |
+| 2026-12-22 | 87,7 % | 88,2 % | 31 | 4,7 % |
+| 2026-12-23 | 90,7 % | 91,5 % | 66 | 6,8 % |
+| 2026-12-24 | 93,5 % | 94,1 % | 27 | 9,8 % |
+| 2026-12-25 | 93,3 % | 93,9 % | 113 | 7,6 % |
+| 2026-12-26 | 88,7 % | 89,4 % | 319 | 16,2 % |
+| 2026-12-27 (00:00-01:30) | 97,6 % | 97,4 % | 0 | n/a |
+
+Modell-kontrolliert, gleicher Tag (2026-12-26):
+
+| Modell | Klasse | Calls | Trefferquote |
+|---|---|---:|---:|
+| deepseek/deepseek-v4.1-flash-1214 | Nicht-Kompression | 1.022 | 87,6 % |
+| deepseek/deepseek-v4.1-flash-1214 | Kompression | 115 | 13,3 % |
+| xiaomi/mimo-v2.6-flash | Nicht-Kompression | 2.516 | 90,3 % |
+| xiaomi/mimo-v2.6-flash | Kompression | 204 | 17,8 % |
+
+Gegenrechnung auf denselben Zeilen: Die Kompressions-Requests bewegten 11.094.353 Prompt-Tokens.
+Bei der gemessenen Basis von 91,3 % wären davon nur 965.209 zum Vollpreis angefallen - bezahlt
+wurden 9.992.796, ein Faktor von **10,4** (9.027.587 ungecachte Input-Tokens).
+
+Rohwerte: [data/reference-classes.csv](data/reference-classes.csv),
+[data/daily.csv](data/daily.csv), [data/by-model-2026-12-26.csv](data/by-model-2026-12-26.csv),
+[data/compression-sessions-2026-12-26.csv](data/compression-sessions-2026-12-26.csv).
+
+## Warum Platz den Cache kostet
+
+- Prompt-Caching ist **Prefix-Matching**: eine geänderte Nachricht in der Mitte invalidiert den
+  Cache für alles dahinter (die Agenten-Dokumentation sagt das wörtlich, und jeder Provider arbeitet
+  so).
+- In diesem Agenten wird der System-Prompt einmal pro Sitzung gebaut und **nur bei
+  Kontext-Komprimierung** neu gebaut - der Code-Kommentar nennt genau das als Grund, warum der
+  Prefix-Cache warm bleibt.
+- Der Kompressions-Request selbst ist ein **One-Shot-Request**: keine Tools, ein User-Turn; die
+  Cache-Logik klassifiziert ihn ausdrücklich als etwas, das kein späterer Call wieder lesen kann
+  (`is_one_shot_request` im Cache-Modul).
+- Die Zusammenfassung muss als **Output** bezahlt werden. Am 26.12. erzeugte der Kompressor
+  2.002.813 Output-Tokens in 319 Calls - 21,8 % des Tages-Outputs.
+
+## Was geändert wurde
+
+Die Auto-Komprimierung ist in der lokalen Konfiguration aus (`compression.enabled: false`,
+Schwelle bleibt bei `64000` ohne Wirkung). Eine Sitzung wird von Hand geschnitten: eine knappe
+Starter-Datei (Probleme -> Lösungen plus die letzte Antwort wörtlich) eröffnet die nächste Sitzung,
+das alte Transkript bleibt in der Sitzungsliste. Die ersten 90 Minuten nach der Umstellung:
+0 Kompressions-Calls, 97,6 % Trefferquote über 304 Calls.
+
+## Die vollständige Fallstudie
+
+| Teil | EN | DE |
+|---|---|---|
+| Vollständiges Dokument | [docs/case-study.md](docs/case-study.md) | [docs/case-study.de.md](docs/case-study.de.md) |
+
+Die Fallstudie ergänzt den Mechanismus, die Break-Even-Rechnung (eine Kompaktion zahlt sich erst
+nach 11 bis 87 weiteren Turns aus, je nach Cache-Preis), die ehrliche Zuordnung (delegierte
+Kind-Sitzungen waren der größte Einzeltreiber an diesem Tag) und eine Evidenz-Tabelle für jede
+Aussage.
+
+## Repository-Aufbau
+
+```text
+.
+├── README.md / README.de.md
+├── DISCLAIMER.md                   # was das hier ist und was nicht
+├── SECURITY.md                     # Redaktionsregeln für den Snapshot
+├── CHANGELOG.md
+├── LICENSE                         # MIT
+├── docs/
+│   ├── case-study.md / .de.md
+│   └── diagrams/prefix-cache.svg
+├── data/
+│   ├── reference-classes.csv
+│   ├── daily.csv
+│   ├── by-model-2026-12-26.csv
+│   └── compression-sessions-2026-12-26.csv
+└── .github/workflows/when-space-drops-cache-docs.yml + .github/validate.py
+```
+
+## Ehrliche Grenzen
+
+Ein Operator, eine Flotte, vier bezahlte Tage plus vier frühere Tage, aggregierte Zähler je
+Sitzung und Task. Die Zähler tragen keine Zeitstempel pro Call; eine Differenz "vor und nach der
+Kompaktion" lässt sich aus der Stunden-Aggregation nicht isolieren, und Kind-Sitzungen mit frischem
+Prefix ziehen dieselben Zahlen nach unten. Die Kosten sind eine Client-Schätzung. Nichts hier
+beweist, dass Komprimierung immer falsch ist - es zeigt, wann sie sich nicht bezahlt.
+
+## Entwicklung & Provenienz
+
+Isolierte lokale Entwicklung; sanitisierter Public-Snapshot ohne private History; Secrets vor der
+Veröffentlichung entfernt; keine History-Rewrites, keine Rückdatierung. Erstellt 2026-12-27.

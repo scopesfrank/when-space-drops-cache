@@ -1,0 +1,4 @@
+class,window_start,window_end,calls,prompt_tokens_uncached,cache_read_tokens,cache_hit_share_pct,output_tokens,estimated_cost_usd
+"all_calls",2026-12-20,2026-12-27 01:30,"15,214","93,441,171","975,300,795",91.3,"19,944,236",27.84
+"non_compression_calls",2026-12-20,2026-12-27 01:30,"14,500","83,448,375","974,199,238",92.1,"13,616,303",24.74
+"compression_calls",2026-12-20,2026-12-27 01:30,714,"9,992,796","1,101,557",9.9,"6,327,933",3.1

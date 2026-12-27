@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Sensitive / large binary types - never ship these
+*.wav
+*.glb
+*.gltf
+*.safetensors
+*.mp4
+*.mov
+*.db
+*.sqlite
+*.sqlite3
+
+# Local secrets / environment
+.env
+.env.*
+*.key
+*.pem
+secrets.*
+*.secret
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
