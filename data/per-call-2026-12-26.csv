@@ -1,3 +1,3 @@
-date,class,calls,prompt_tokens,output_tokens,prompt_tokens_per_call,output_tokens_per_call
-2026-12-26,main_chat,"3,252","251,332,619","6,998,863",77286,2152
-2026-12-26,compression,319,"3,670,404","2,002,813",11506,6278
+date,class,calls,prompt_tokens_total,uncached_input_tokens,cache_read_tokens,output_tokens,prompt_tokens_per_call,output_tokens_per_call
+2026-12-26,main_chat,"3,252","251,332,619","26,755,268","224,577,351","6,998,863",77286,2152
+2026-12-26,compression,319,"3,670,404","3,077,150",593254,"2,002,813",11506,6278

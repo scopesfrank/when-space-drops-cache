@@ -18,7 +18,7 @@ What this is:
 What this is **not**:
 
 - Not the production system. No production code, no live configuration, no runtime state.
-- No data. No prompts, no message content, no session identifiers, no file paths, no account or
+- No raw data. No prompts, no message content, no session identifiers, no file paths, no account or
   credential material appear anywhere in this repository.
 - Not a compliance certification.
 - Not a general statement that compression is wrong. It quantifies when compaction does not pay for

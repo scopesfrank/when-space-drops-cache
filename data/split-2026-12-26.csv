@@ -1,4 +1,4 @@
-date,kind,calls,cache_hit_share_pct,estimated_cost_usd,source
-2026-12-26,local_session,"2,859",90.5,3.431,default_profile_state
-2026-12-26,child_session,998,84.5,3.566,default_profile_state
-2026-12-26,specialist_profile,913,95.0,1.096,specialist_profile_state
+date,kind,calls,cache_hit_share_pct,estimated_cost_usd,in_day_total,source
+2026-12-26,local_session,"2,859",90.5,3.431,yes,default_profile_state
+2026-12-26,child_session,998,84.5,3.566,yes,default_profile_state
+2026-12-26,specialist_profile,913,95.0,1.096,no,specialist_profile_state

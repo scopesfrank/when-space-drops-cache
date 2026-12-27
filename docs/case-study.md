@@ -28,7 +28,9 @@ study is about.
 
 ## 2. How the numbers were made
 
-**Source.** One local SQLite state database of the agent runtime, table `session_model_usage`. Each
+**Source.** Local SQLite state databases of the agent runtime, table `session_model_usage`: the
+default profile's database for every row except one, plus one specialist profile's database for
+the single row in section 6 (flagged `in_day_total = no` in `data/split-2026-12-26.csv`). Each
 row aggregates one session, one model and one task class (`''` for ordinary turns, `'compression'`
 for summarisation calls, plus small auxiliary classes such as title generation). Columns used:
 `api_call_count`, `input_tokens` (uncached prompt tokens), `cache_read_tokens`, `output_tokens`,
@@ -52,6 +54,9 @@ days plus the first 90 minutes of the eighth. 2026-12-27 is a partial day and is
 bot names are not published, model names are kept because price and cache behaviour depend on
 them. The data files in `data/` ship with the repository; every table in this document can be
 recomputed from them (hit share, per-call averages and break-even are arithmetic on those files).
+Two files carry derived shares only: `data/hourly-2026-12-26.csv` and `data/split-2026-12-26.csv`
+have no token columns. `prompt_tokens_total` in `data/per-call-2026-12-26.csv` is
+`uncached + cache_read`.
 
 ## 3. The neutral comparison values
 
@@ -87,12 +92,12 @@ is negligible (0.1%).
 
 Two observations that survive the noise:
 
-- The compressor's hit share is **4.7% to 16.2% on every single day**; the main chat is 88-97% every
-  day. That gap does not depend on which day you pick.
-- The day with the most compression calls (26.12. with 319) is also the day with the lowest overall
-  hit share of the seven full days (88.7%). The day with the lowest hit share of all, 22.12.
-  (87.7%), had only 31 compression calls. Over eight days the correlation therefore does **not**
-  carry - see section 6 for what else drives the number.
+- The compressor's hit share is **4.7% to 16.2% on each of the seven full days**; the main chat is
+  88-97% every day. That gap does not depend on which day you pick.
+- The day with the most compression calls (26.12. with 319) also has the second-lowest overall hit
+  share of the seven full days (88.7%), behind 22.12. (87.7%), which had only 31 compression calls.
+  Over the eight days the correlation therefore does **not** carry - see section 6 for what else
+  drives the number.
 
 ### 3.3 Same day, same model (2026-12-26)
 
@@ -175,7 +180,8 @@ that pays it back:
 `turns = (C * P_in + S * P_out + C_r * P_in) / ((C - C_r) * P_cache_read)`
 
 With `C = 64,000` (the configured trigger), `C_r = 12,800` (20% of `C`, the configured target
-ratio), `S = 6,300` (measured mean output per compression call), prices per 1M tokens:
+ratio), `S = 6,278` - computed with 6,300 (measured mean output per compression call, see
+`data/per-call-2026-12-26.csv`), prices per 1M tokens:
 
 | Price scenario | Input | Cache read | Output | Ratio | Break-even |
 |---|---:|---:|---:|---:|---:|
@@ -209,10 +215,12 @@ its system prompt before it ever gets a hit. Nearly 1,000 calls at 84.5% cost mo
 compressor's 714 calls over eight days.
 
 A specialist bot profile that ran heavily that day is **not** a cache problem either: 913 calls,
-95.0% hit share, $1.10 (`data/split-2026-12-26.csv`, third row). It is volume, not cache.
+95.0% hit share, $1.10 (`data/split-2026-12-26.csv`, third row - its own state database, not part
+of the default-profile day total). It is volume, not cache.
 
 So the honest statement is: compression is **the class with by far the lowest cache-hit share** (9.9% vs
-92.1% span over eight days, in both models, on every day) and it is **one of two** prefix-rewriting
+92.1% span over eight days, in both models, on each of the seven full days) and it is **one of two**
+prefix-rewriting
 drivers; delegation is the other and was larger on the peak day. The two cannot be separated
 cleanly in aggregated counters - a child session that compresses is counted once as child and once
 as compression. Section 8 records that as a limit instead of hiding it.

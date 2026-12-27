@@ -28,8 +28,11 @@ Beobachtung, um die es hier geht.
 
 ## 2. Wie die Zahlen entstanden sind
 
-**Quelle.** Eine lokale SQLite-State-Datenbank der Agenten-Runtime, Tabelle `session_model_usage`.
-Jede Zeile aggregiert eine Sitzung, ein Modell und eine Task-Klasse (`''` für gewöhnliche Turns,
+**Quelle.** Lokale SQLite-State-Datenbanken der Agenten-Runtime, Tabelle `session_model_usage`: die
+Datenbank des Default-Profils für alle Zeilen außer einer, dazu die Datenbank eines
+Spezialisten-Profils für die eine Zeile in Abschnitt 6 (in `data/split-2026-12-26.csv` als
+`in_day_total = no` gekennzeichnet). Jede Zeile aggregiert eine Sitzung, ein Modell und eine
+Task-Klasse (`''` für gewöhnliche Turns,
 `'compression'` für Zusammenfassungen, dazu kleine Hilfsklassen wie Titel-Erzeugung). Genutzte
 Spalten: `api_call_count`, `input_tokens` (ungecachte Prompt-Tokens), `cache_read_tokens`,
 `output_tokens`, `estimated_cost_usd`, `first_seen`.
@@ -55,6 +58,9 @@ gekennzeichnet.
 Bot-Namen werden nicht veröffentlicht, Modellnamen bleiben, weil Preis und Cache-Verhalten von
 ihnen abhängen. Die Datendateien in `data/` liegen im Repository; jede Tabelle hier lässt sich
 daraus nachrechnen (Trefferquote, Pro-Call-Mittel und Break-Even sind Arithmetik auf den Dateien).
+Zwei Dateien tragen nur abgeleitete Quoten: `data/hourly-2026-12-26.csv` und
+`data/split-2026-12-26.csv` haben keine Token-Spalten. `prompt_tokens_total` in
+`data/per-call-2026-12-26.csv` ist `uncached + cache_read`.
 
 ## 3. Die neutralen Vergleichswerte
 
@@ -90,13 +96,13 @@ Ihr gecachter Anteil ist vernachlässigbar (0,1 %).
 
 Zwei Beobachtungen überleben das Rauschen:
 
-- Die Trefferquote des Kompressors liegt **an jedem einzelnen Tag zwischen 4,7 % und 16,2 %**; der
-  Hauptchat liegt an jedem Tag bei 88-97 %. Diese Lücke hängt nicht davon ab, welchen Tag man
-  wählt.
-- Der Tag mit den meisten Kompressions-Calls (26.12. mit 319) ist auch der Tag mit der niedrigsten
-  Gesamt-Trefferquote der sieben vollen Tage (88,7 %). Der Tag mit der niedrigsten Trefferquote
-  überhaupt, der 22.12. (87,7 %), hatte nur 31 Kompressions-Calls. Über acht Tage trägt die
-  Korrelation also **nicht** - was die Zahl sonst noch bewegt, steht in Abschnitt 6.
+- Die Trefferquote des Kompressors liegt **an jedem der sieben vollen Tage zwischen 4,7 % und
+  16,2 %**; der Hauptchat liegt an jedem Tag bei 88-97 %. Diese Lücke hängt nicht davon ab, welchen
+  Tag man wählt.
+- Der Tag mit den meisten Kompressions-Calls (26.12. mit 319) ist auch der Tag mit der
+  zweitniedrigsten Gesamt-Trefferquote der sieben vollen Tage (88,7 %), hinter dem 22.12. (87,7 %)
+  mit nur 31 Kompressions-Calls. Über acht Tage trägt die Korrelation also **nicht** - was die
+  Zahl sonst noch bewegt, steht in Abschnitt 6.
 
 ### 3.3 Gleicher Tag, gleiches Modell (2026-12-26)
 
@@ -181,8 +187,8 @@ umgeschriebene Prefix ist im nächsten Turn kalt). Jeder folgende Turn spart
 `turns = (C * P_in + S * P_out + C_r * P_in) / ((C - C_r) * P_cache_read)`
 
 Mit `C = 64.000` (konfigurierte Schwelle), `C_r = 12.800` (20 % von `C`, konfiguriertes
-Ziel-Verhältnis), `S = 6.300` (gemessener Mittelwert Output pro Kompressions-Call), Preise pro 1M
-Tokens:
+Ziel-Verhältnis), `S = 6.278` - gerechnet mit 6.300 (gemessener Mittelwert Output pro
+Kompressions-Call, siehe `data/per-call-2026-12-26.csv`), Preise pro 1M Tokens:
 
 | Preis-Szenario | Input | Cache-Read | Output | Verhältnis | Break-Even |
 |---|---:|---:|---:|---:|---:|
@@ -216,10 +222,12 @@ schreiben und zahlt den System-Prompt zum Vollpreis, bevor sie überhaupt einen 
 Knapp 1.000 Calls zu 84,5 % kosteten mehr als die 714 Kompressions-Calls über acht Tage.
 
 Ein Spezialisten-Bot-Profil, das an diesem Tag viel lief, ist **kein** Cache-Problem: 913 Calls,
-95,0 % Trefferquote, 1,10 $ (`data/split-2026-12-26.csv`, dritte Zeile). Das ist Volumen, nicht Cache.
+95,0 % Trefferquote, 1,10 $ (`data/split-2026-12-26.csv`, dritte Zeile - eigene State-Datenbank,
+nicht Teil der Default-Profil-Tagessumme). Das ist Volumen, nicht Cache.
 
 Die ehrliche Aussage lautet daher: Kompression ist die **mit Abstand cache-teuerste Klasse** (9,9 %
-gegen 92,1 % über acht Tage, in beiden Modellen, an jedem Tag) und sie ist **einer von zwei**
+gegen 92,1 % über acht Tage, in beiden Modellen, an jedem der sieben vollen Tage) und sie ist
+**einer von zwei**
 Prefix-neu-schreibenden Treibern; Delegation ist der andere und war am Spitzentag größer. Sauber
 trennen lassen sich die beiden in aggregierten Zählern nicht - eine Kind-Sitzung, die komprimiert,
 zählt einmal als Kind und einmal als Kompression. Abschnitt 8 hält das als Grenze fest, statt es

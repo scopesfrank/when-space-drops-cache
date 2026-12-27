@@ -5,6 +5,22 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed (review round 2: previewer re-review, verdict BLOCKER on one item)
+
+Round 2 closed 18 of 19 findings and raised N1-N7; all are fixed:
+
+- N1 / B2 rest: 26.12. is the **second**-lowest full-day hit share (88.7%), behind 22.12. (87.7%).
+  Wording corrected in both languages.
+- N2: `data/split-2026-12-26.csv` gains an `in_day_total` column (specialist row `no`); section 2
+  now names both state databases (default profile plus one specialist profile) and section 6 says
+  the specialist row is not part of the default-profile day total.
+- N3: `data/per-call-2026-12-26.csv` renamed the column to `prompt_tokens_total` and added
+  `uncached_input_tokens` / `cache_read_tokens`; section 2 defines the column.
+- N4: "on every single day" -> "on each of the seven full days" (both languages, and section 6).
+- N5: section 2 states that `hourly` and `split` ship derived shares only (no token columns).
+- N6: `S = 6,278`, computed with 6,300 (measured mean output per compression call).
+- N7: DISCLAIMER: "No data." -> "No raw data.".
+
 ### Changed (review round 1: previewer first review, verdict BLOCKER)
 
 All three blockers and the "should" findings of the first review are fixed:
