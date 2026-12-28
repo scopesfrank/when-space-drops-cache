@@ -64,7 +64,8 @@ Rohwerte: [data/reference-classes.csv](data/reference-classes.csv),
 [data/compression-sessions-2026-12-26.csv](data/compression-sessions-2026-12-26.csv),
 [data/per-call-2026-12-26.csv](data/per-call-2026-12-26.csv),
 [data/split-2026-12-26.csv](data/split-2026-12-26.csv),
-[data/hourly-2026-12-26.csv](data/hourly-2026-12-26.csv).
+[data/hourly-2026-12-26.csv](data/hourly-2026-12-26.csv) und für das Nachher-Fenster
+[data/post-change-2026-12-28.csv](data/post-change-2026-12-28.csv).
 
 ## Warum Platz den Cache kostet
 
@@ -84,9 +85,26 @@ Rohwerte: [data/reference-classes.csv](data/reference-classes.csv),
 Die Auto-Komprimierung ist in der lokalen Konfiguration aus (`compression.enabled: false`,
 Schwelle bleibt bei `64000` ohne Wirkung). Eine Sitzung wird von Hand geschnitten: eine knappe
 Starter-Datei (Probleme -> Lösungen plus die letzte Antwort wörtlich) eröffnet die nächste Sitzung,
-das alte Transkript bleibt in der Sitzungsliste. Die ersten 90 Minuten nach der Umstellung:
-0 Kompressions-Calls, 97,6 % Trefferquote über 304 Calls (ein Messwert, kein kontrolliertes
-Experiment).
+das alte Transkript bleibt in der Sitzungsliste. Der letzte Kompressions-Call in den Daten ist der
+26.12. um 23:57; umgestellt wurde am 27.12. um 00:34.
+
+Die ersten 90 Minuten nach der Umstellung (27.12. 00:00-01:30): 304 Calls, 0 Kompressions-Calls,
+97,6 % Trefferquote. Das Folge-Fenster beginnt, wo dieser Messwert endet, und läuft bis zum
+Zeitpunkt des Ablesens aus derselben Tabelle (28.12. 14:13), also etwa 37 Stunden:
+
+| Fenster | Calls | Uncached Input | Cache-Read | Trefferquote | Output | Geschätzte Kosten | Kompressions-Calls |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 27.12. 01:30-24:00 | 1.903 | 11.187.897 | 287.092.666 | **96,2 %** | 1.765.849 | 4,93 $ | 0 |
+| 28.12. 00:00-14:13 | 1.233 | 4.962.808 | 280.034.176 | **98,3 %** | 905.475 | 5,23 $ | 0 |
+| **Nachher gesamt** | **3.136** | **16.150.705** | **567.126.842** | **97,2 %** | **2.671.324** | **10,16 $** | **0** |
+
+Hauptchat 97,5 % über 2.851 Calls; delegierte Kind-Sitzungen 94,2 % über 311 Calls. Das Fenster war
+zu 100 % `deepseek/deepseek-v4.1-flash-1214` - ein einziges Modell, was den Messwert brauchbar
+macht, aber kein kontrolliertes Experiment: die Last ist anders (kein Delegations-Spitzentag),
+Sitzungen werden von Hand statt automatisch geschnitten, und Zeilen werden nach Erst-Sichtung
+gebündelt - Calls, die nach der Umstellung aus einer vorher eröffneten Sitzung kommen, bleiben im
+alten Eimer. Rohwerte:
+[data/post-change-2026-12-28.csv](data/post-change-2026-12-28.csv).
 
 ## Die vollständige Fallstudie
 
@@ -118,20 +136,25 @@ Aussage.
 │   ├── compression-sessions-2026-12-26.csv
 │   ├── per-call-2026-12-26.csv
 │   ├── split-2026-12-26.csv
-│   └── hourly-2026-12-26.csv
+│   ├── hourly-2026-12-26.csv
+│   └── post-change-2026-12-28.csv
 └── .github/workflows/when-space-drops-cache-docs.yml + .github/validate.py
 ```
 
 ## Ehrliche Grenzen
 
 Ein Operator, eine Flotte, acht Kalendertage (sieben volle Tage plus die ersten 90 Minuten des
-achten), aggregierte Zähler je Sitzung und Task. Die Zähler tragen keine Zeitstempel pro Call; eine
-Differenz "vor und nach der Kompaktion" lässt sich aus der Stunden-Aggregation nicht isolieren, und
-Kind-Sitzungen mit frischem Prefix ziehen dieselben Zahlen nach unten. Die Kosten sind eine
-Client-Schätzung. Nichts hier beweist, dass Komprimierung immer falsch ist - es zeigt, wann sie
-sich nicht bezahlt.
+achten) für den Vorher-Vergleich, dazu ein 37-Stunden-Messwert nach der Umstellung mit anderer Last
+und einem einzigen Modell. Die Zähler tragen keine Zeitstempel pro Call, und Zeilen sind nach
+`first_seen` geschlüsselt; eine Differenz "vor und nach der Kompaktion" lässt sich daher nicht aus
+der Stunden-Aggregation isolieren, und ein erneutes Ablesen desselben Fensters aus einer lebenden
+Datenbank liefert heute größere Zahlen für alte Eimer - die Vorher-Werte sind ein Snapshot vom
+27.12.2026 und werden nicht aus späteren Ablesungen neu berechnet. Kind-Sitzungen mit frischem
+Prefix ziehen dieselben Zahlen nach unten. Die Kosten sind eine Client-Schätzung. Nichts hier
+beweist, dass Komprimierung immer falsch ist - es zeigt, wann sie sich nicht bezahlt.
 
 ## Entwicklung & Provenienz
 
 Isolierte lokale Entwicklung; sanitisierter Public-Snapshot ohne private History; Secrets vor der
-Veröffentlichung entfernt; keine History-Rewrites, keine Rückdatierung. Erstellt 2026-12-27.
+Veröffentlichung entfernt; keine History-Rewrites, keine Rückdatierung. Erstellt 2026-12-27;
+Nachher-Snapshot am 2026-12-28 aus derselben Quelle ergänzt.

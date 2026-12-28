@@ -1,0 +1,4 @@
+window_label,window_start,window_end,models,calls,uncached_input_tokens,cache_read_tokens,cache_hit_share_pct,output_tokens,estimated_cost_usd,main_calls,main_hit_share_pct,compression_calls,child_calls,child_hit_share_pct,snapshot_read_at
+2026-12-27,2026-12-27 01:30,2026-12-28 00:00,deepseek/deepseek-v4.1-flash-1214,"1,903","11,187,897","287,092,666",96.2,"1,765,849",4.927,"1,681",96.6,0,20,89.5,2026-12-28 14:13
+2026-12-28,2026-12-28 00:00,2026-12-28 14:13,deepseek/deepseek-v4.1-flash-1214,"1,233","4,962,808","280,034,176",98.3,905475,5.23,"1,170",98.3,0,291,94.4,2026-12-28 14:13
+total,2026-12-27 01:30,2026-12-28 14:13,deepseek/deepseek-v4.1-flash-1214,"3,136","16,150,705","567,126,842",97.2,"2,671,324",10.157,"2,851",97.5,0,311,94.2,2026-12-28 14:13

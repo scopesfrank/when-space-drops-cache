@@ -5,6 +5,19 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added (post-change snapshot, 2026-12-28)
+
+- `data/post-change-2026-12-28.csv` - the window after auto-compression was switched off
+  (`2026-12-27 01:30` to `2026-12-28 14:13`, read from the same table on 2026-12-28 14:13):
+  3,136 calls, 0 compression calls, 97.2% cache-hit share, $10.16, one model
+  (`deepseek/deepseek-v4.1-flash-1214`), main chat 97.5%, delegated child sessions 94.2%.
+- `docs/case-study.md` / `.de.md` section 7 gains the follow-up window table and states what keeps
+  it a reading (different workload, one model, hand-cut sessions, `first_seen` buckets); section 2
+  records that each window keeps the values of the moment it was read and section 8's
+  evidence row for turning compression off now cites both readings.
+- README / README.de: "What was changed" shows the post-change table; "Honest limits" names the
+  snapshot semantics; data list and repository layout include the new file.
+
 ### Changed (review round 2: previewer re-review, verdict BLOCKER on one item)
 
 Round 2 closed 18 of 19 findings and raised N1-N7; all are fixed:

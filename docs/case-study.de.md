@@ -39,7 +39,11 @@ Spalten: `api_call_count`, `input_tokens` (ungecachte Prompt-Tokens), `cache_rea
 
 **Fenster.** `2026-12-20 00:00` bis `2026-12-27 01:30` Ortszeit - acht Kalendertage: sieben volle
 Tage plus die ersten 90 Minuten des achten. Der 27.12. ist ein Teil-Tag und als solcher
-gekennzeichnet.
+gekennzeichnet. Die Vorher-Werte sind ein Snapshot vom 2026-12-27; das Nachher-Fenster
+(2026-12-27 01:30 bis 2026-12-28 14:13) wurde am 2026-12-28 14:13 aus derselben Tabelle gelesen
+(`data/post-change-2026-12-28.csv`). Weil Zeilen nach `first_seen` geschlüsselt sind, liefert ein
+späteres Ablesen größere Zahlen für alte Eimer - jedes Fenster behält deshalb die Werte des
+Zeitpunkts, an dem es gelesen wurde.
 
 **Definitionen.**
 
@@ -276,6 +280,25 @@ ist Kontext, kein Beleg.
 - **Wie die ersten 90 Minuten aussehen:** 2026-12-27 00:00-01:30, 304 Calls, 0 Kompressions-Calls,
   97,6 % Trefferquote, 0,564 $. Das ist ein Teil-Tag und enthält die Sitzung, die die Änderung
   gemacht hat - ein Messwert, kein kontrolliertes Vorher/Nachher-Experiment.
+- **Das Folge-Fenster.** Aus derselben Tabelle am 2026-12-28 14:13 gelesen, beginnend wo der
+  90-Minuten-Messwert endet (2026-12-27 01:30), etwa 37 Stunden:
+
+  | Fenster | Calls | Uncached Input | Cache-Read | Trefferquote | Output | Geschätzte Kosten | Kompressions-Calls |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | 2026-12-27 01:30-24:00 | 1.903 | 11.187.897 | 287.092.666 | **96,2 %** | 1.765.849 | 4,93 $ | 0 |
+  | 2026-12-28 00:00-14:13 | 1.233 | 4.962.808 | 280.034.176 | **98,3 %** | 905.475 | 5,23 $ | 0 |
+  | **Gesamt** | **3.136** | **16.150.705** | **567.126.842** | **97,2 %** | **2.671.324** | **10,16 $** | **0** |
+
+  Hauptchat 97,5 % über 2.851 Calls, delegierte Kind-Sitzungen 94,2 % über 311 Calls; das Fenster
+  war zu 100 % `deepseek/deepseek-v4.1-flash-1214`. Rohwerte:
+  `data/post-change-2026-12-28.csv`. Warum das ein Messwert und kein Experiment bleibt: die Last
+  unterscheidet sich von den Vorher-Tagen (kein Delegations-Spitzentag, 311 Kind-Calls in diesen
+  37 Stunden gegen 998 allein am Spitzentag 2026-12-26), Sitzungen werden von Hand statt
+  automatisch geschnitten, und Zeilen werden nach `first_seen` gebündelt - ein Call nach der
+  Umstellung aus einer vorher eröffneten Sitzung bleibt im alten Eimer. Die Vorher-Tabellen sind
+  ein Snapshot vom 2026-12-27; ein späteres Ablesen aus einer lebenden Datenbank liefert größere
+  Zahlen für dieselben Eimer (die 00:00-01:30-Scheibe las beim 2026-12-28-Snapshot schon 452 Calls,
+  nicht 304), deshalb werden sie nicht neu berechnet.
 
 ![Prefix-Cache vor und nach der Kompaktion](diagrams/prefix-cache.svg)
 
@@ -291,7 +314,7 @@ ist Kontext, kein Beleg.
 | Kompressions-Requests sind als One-Shot / nicht aus dem Cache lesbar klassifiziert | `is_one_shot_request` im Cache-Modul (zitiert in Abschnitt 4) | Quellcode-Aussage |
 | Eine Kompaktion zahlt sich erst nach 7 bis 87 weiteren Turns aus | Break-Even-Formel in Abschnitt 5 mit zwei Preis-Szenarien | illustrative Rechnung, Annahmen benannt |
 | Kompression hat den Einbruch der Tages-Trefferquote verursacht | Abschnitt 6 | **nicht belegt** - Delegation war an dem Tag größer |
-| Das Abschalten der Auto-Komprimierung verbessert die Trefferquote | Abschnitt 7, 90 Minuten, 304 Calls | schwach (Teil-Tag, konfundiert) |
+| Das Abschalten der Auto-Komprimierung verbessert die Trefferquote | Abschnitt 7: 90 Minuten (304 Calls) und ein 37-Stunden-Fenster, gelesen am 2026-12-28 (3.136 Calls, 0 Kompressions-Calls, 97,2 %) | schwach (zwei Messwerte, konfundiert: andere Last, ein Modell, Erst-Sichtungs-Eimer) |
 | Die Ergebnisse gelten über diese Flotte hinaus | - | nicht behauptet |
 
 ## 9. Nachrechnen

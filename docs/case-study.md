@@ -38,6 +38,10 @@ for summarisation calls, plus small auxiliary classes such as title generation).
 
 **Window.** `2026-12-20 00:00` to `2026-12-27 01:30` local time - eight calendar days: seven full
 days plus the first 90 minutes of the eighth. 2026-12-27 is a partial day and is labelled as such.
+The pre-change values are a snapshot read on 2026-12-27; the post-change window (2026-12-27 01:30
+to 2026-12-28 14:13) was read from the same table on 2026-12-28 14:13
+(`data/post-change-2026-12-28.csv`). Because rows are keyed by `first_seen`, a later read returns
+larger counts for old buckets, so each window keeps the values of the moment it was read.
 
 **Definitions.**
 
@@ -267,6 +271,25 @@ not as evidence.
 - **What the first 90 minutes look like:** 2026-12-27 00:00-01:30, 304 calls, 0 compression calls,
   97.6% hit share, $0.564. This is a partial day and includes the session that made the change -
   it is a reading, not a controlled before/after experiment.
+- **The follow-up window.** Read from the same table on 2026-12-28 14:13 and starting where the
+  90-minute reading ends (2026-12-27 01:30), about 37 hours:
+
+  | Window | Calls | Uncached input | Cache read | Hit share | Output | Est. cost | Compression calls |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | 2026-12-27 01:30-24:00 | 1,903 | 11,187,897 | 287,092,666 | **96.2%** | 1,765,849 | $4.93 | 0 |
+  | 2026-12-28 00:00-14:13 | 1,233 | 4,962,808 | 280,034,176 | **98.3%** | 905,475 | $5.23 | 0 |
+  | **Total** | **3,136** | **16,150,705** | **567,126,842** | **97.2%** | **2,671,324** | **$10.16** | **0** |
+
+  Main chat 97.5% over 2,851 calls, delegated child sessions 94.2% over 311 calls; the window was
+  100% `deepseek/deepseek-v4.1-flash-1214`. Raw values:
+  `data/post-change-2026-12-28.csv`. What keeps this a reading rather than an experiment: the
+  workload differs from the pre-change days (no delegation peak, 311 child calls in these 37 hours
+  against 998 on the peak day 2026-12-26 alone), sessions are cut by hand instead of automatically,
+  and rows are bucketed by `first_seen` - a call made after the switch from a session opened before
+  it remains in the old bucket. The pre-change tables are a snapshot taken 2026-12-27; re-reading
+  them from a live database later returns larger counts for the same buckets (the 00:00-01:30 slice
+  already read 452 calls at the 2026-12-28 snapshot, not 304), which is why they are not
+  recomputed.
 
 ![Prefix cache before and after compaction](diagrams/prefix-cache.svg)
 
@@ -282,7 +305,7 @@ not as evidence.
 | Compression requests are classified as one-shot / unreadable from cache | `is_one_shot_request` in the cache module (quoted in section 4) | source code statement |
 | One compaction only pays back after 7 to 87 further turns | break-even formula in section 5 with two price scenarios | illustrative arithmetic, assumptions listed |
 | Compression caused the drop in the day's overall hit share | section 6 | **not established** - delegation was larger that day |
-| Turning auto-compression off improves the hit share | section 7, 90 minutes, 304 calls | weak (partial day, confounded) |
+| Turning auto-compression off improves the hit share | section 7: 90 minutes (304 calls) and a 37-hour window read on 2026-12-28 (3,136 calls, 0 compression calls, 97.2%) | weak (two readings, confounded: different workload, one model, first-seen buckets) |
 | Results generalise beyond this fleet | - | not claimed |
 
 ## 9. Reproduce it

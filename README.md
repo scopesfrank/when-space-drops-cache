@@ -62,7 +62,8 @@ Raw values: [data/reference-classes.csv](data/reference-classes.csv),
 [data/compression-sessions-2026-12-26.csv](data/compression-sessions-2026-12-26.csv),
 [data/per-call-2026-12-26.csv](data/per-call-2026-12-26.csv),
 [data/split-2026-12-26.csv](data/split-2026-12-26.csv),
-[data/hourly-2026-12-26.csv](data/hourly-2026-12-26.csv).
+[data/hourly-2026-12-26.csv](data/hourly-2026-12-26.csv) and, for the post-change window,
+[data/post-change-2026-12-28.csv](data/post-change-2026-12-28.csv).
 
 ## Why space costs cache
 
@@ -81,8 +82,25 @@ Raw values: [data/reference-classes.csv](data/reference-classes.csv),
 Auto-compression is off in the local configuration (`compression.enabled: false`, threshold kept at
 `64000` without effect). A session is cut by hand: a compact starter file (problems -> solutions,
 plus the last answer verbatim) opens the next session, and the old transcript stays in the session
-list. The first 90 minutes after the switch: 0 compression calls, 97.6% hit share over 304 calls (a
-reading, not a controlled experiment).
+list. The last compression call in the data is 2026-12-26 23:57; the switch itself was made at
+2026-12-27 00:34.
+
+The first 90 minutes after the switch (2026-12-27 00:00-01:30): 304 calls, 0 compression calls,
+97.6% hit share. The follow-up window starts where that reading ends and runs to the moment it was
+read from the same table (2026-12-28 14:13), about 37 hours:
+
+| Window | Calls | Uncached input | Cache read | Hit share | Output | Est. cost | Compression calls |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 2026-12-27 01:30-24:00 | 1,903 | 11,187,897 | 287,092,666 | **96.2%** | 1,765,849 | $4.93 | 0 |
+| 2026-12-28 00:00-14:13 | 1,233 | 4,962,808 | 280,034,176 | **98.3%** | 905,475 | $5.23 | 0 |
+| **Post-change total** | **3,136** | **16,150,705** | **567,126,842** | **97.2%** | **2,671,324** | **$10.16** | **0** |
+
+Main chat 97.5% over 2,851 calls; delegated child sessions 94.2% over 311 calls. The window was
+100% `deepseek/deepseek-v4.1-flash-1214` - a single model, which is what makes the reading useful,
+and not a controlled experiment: workload differs (no peak delegation day), sessions are cut by
+hand instead of automatically, and rows are bucketed by first-seen time, so calls made after the
+switch by a session first seen before it stay in the old bucket. Raw values:
+[data/post-change-2026-12-28.csv](data/post-change-2026-12-28.csv).
 
 ## Read the full case study
 
@@ -113,19 +131,24 @@ sessions were the largest single driver that day) and an evidence-status table f
 │   ├── compression-sessions-2026-12-26.csv
 │   ├── per-call-2026-12-26.csv
 │   ├── split-2026-12-26.csv
-│   └── hourly-2026-12-26.csv
+│   ├── hourly-2026-12-26.csv
+│   └── post-change-2026-12-28.csv
 └── .github/workflows/when-space-drops-cache-docs.yml + .github/validate.py
 ```
 
 ## Honest limits
 
 One operator, one fleet, eight calendar days (seven full days plus the first 90 minutes of the
-eighth), aggregated counters per session and task. The counters carry no per-call timestamps, so a
-"before and after the compaction" delta cannot be isolated from the hourly roll-up, and child
+eighth) for the pre-change comparison, plus a 37-hour post-change reading over a different workload
+and a single model. The counters carry no per-call timestamps and rows are keyed by `first_seen`,
+so a "before and after the compaction" delta cannot be isolated from the hourly roll-up, and
+re-reading the same window from a live database today returns larger counts for old buckets - the
+pre-change values are a snapshot taken 2026-12-27 and are not recomputed from later reads. Child
 sessions with fresh prefixes pull the same numbers down. Cost is the client's estimate. Nothing
 here proves compression is always wrong - it shows when it does not pay.
 
 ## Development & provenance
 
 Isolated local development; sanitized public snapshot without private history; secrets removed
-before publication; no history rewrites, no back-dating. Authored 2026-12-27.
+before publication; no history rewrites, no back-dating. Authored 2026-12-27; post-change snapshot
+added 2026-12-28 from the same source.
