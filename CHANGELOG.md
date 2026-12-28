@@ -5,6 +5,20 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added (randomized test, 2026-12-28)
+
+- `data/rct-2026-12-28.csv` - per-run aggregates of the randomized comparison: 12 sessions with
+  compression on, 12 with it off, identical fixed workload; plus the one paid run that produced
+  no report (marked `valid=no`).
+- `data/rct-price-sensitivity.csv` - the same mean token counts priced at four cache-read prices.
+- `docs/case-study.md` / `.de.md` section 10: design, results (hit share 72.9% vs 92.0%,
+  cost 0.0368 $ vs 0.0558 $, p = 0.0014), the price sensitivity (break-even when a cache read
+  costs 26% of fresh input), limits and the naming note that the desktop label "Summarizing
+  thread" and `/compact` drive the same `compression` task.
+- Section 8 evidence table: three rows for the randomized findings.
+- README / README.de: "A randomized test (2026-12-28)" summary section, data list, layout and
+  honest-limits paragraph extended.
+
 ### Added (post-change snapshot, 2026-12-28)
 
 - `data/post-change-2026-12-28.csv` - the window after auto-compression was switched off

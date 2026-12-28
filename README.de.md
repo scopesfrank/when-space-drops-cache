@@ -106,6 +106,19 @@ gebündelt - Calls, die nach der Umstellung aus einer vorher eröffneten Sitzung
 alten Eimer. Rohwerte:
 [data/post-change-2026-12-28.csv](data/post-change-2026-12-28.csv).
 
+## Ein randomisierter Test (2026-12-28)
+
+24 frische Subagenten-Sitzungen, identische Arbeit (12 Dokumentationsdateien, 661 KB, vollständig
+gelesen), Kompression an oder aus in 6 ausgewogenen Blöcken. Kompression **senkte die
+Trefferquote** von 92,0 % auf 72,9 % genau wie in den Acht-Tage-Daten - und **senkte die
+Sitzungskosten um 34 %** (0,0368 $ gegen 0,0558 $, p = 0,0014, 12 + 12 Läufe). Der Haken ist der
+Cache-Preis: Der erfasste Preis für dieses Modell setzt einen Cache-Read bei 90 % des
+Input-Preises an (0,018 zu 0,020 $ pro 1M), ein warmer Cache spart also fast nichts, und das
+gesamte Prompt-Volumen entscheidet. Beim 50:1-Cachepreis des Szenarios aus Abschnitt 5 kippt
+dieselbe Tokenzahl das Vorzeichen (+104 %). Design, Grenzen und Preistabelle stehen in der
+Fallstudie, Abschnitt 10. Rohwerte: [data/rct-2026-12-28.csv](data/rct-2026-12-28.csv),
+[data/rct-price-sensitivity.csv](data/rct-price-sensitivity.csv).
+
 ## Die vollständige Fallstudie
 
 | Teil | EN | DE |
@@ -114,8 +127,8 @@ alten Eimer. Rohwerte:
 
 Die Fallstudie ergänzt den Mechanismus, die Break-Even-Rechnung (eine Kompaktion zahlt sich erst
 nach 7 bis 87 weiteren Turns aus, je nach Cache-Preis), die ehrliche Zuordnung (delegierte
-Kind-Sitzungen waren der größte Einzeltreiber an diesem Tag) und eine Evidenz-Tabelle für jede
-Aussage.
+Kind-Sitzungen waren der größte Einzeltreiber an diesem Tag), einen randomisierten Test mit
+Preissensitivität (Abschnitt 10) und eine Evidenz-Tabelle für jede Aussage.
 
 ## Repository-Aufbau
 
@@ -137,7 +150,9 @@ Aussage.
 │   ├── per-call-2026-12-26.csv
 │   ├── split-2026-12-26.csv
 │   ├── hourly-2026-12-26.csv
-│   └── post-change-2026-12-28.csv
+│   ├── post-change-2026-12-28.csv
+│   ├── rct-2026-12-28.csv
+│   └── rct-price-sensitivity.csv
 └── .github/workflows/when-space-drops-cache-docs.yml + .github/validate.py
 ```
 
@@ -145,7 +160,9 @@ Aussage.
 
 Ein Operator, eine Flotte, acht Kalendertage (sieben volle Tage plus die ersten 90 Minuten des
 achten) für den Vorher-Vergleich, dazu ein 37-Stunden-Messwert nach der Umstellung mit anderer Last
-und einem einzigen Modell. Die Zähler tragen keine Zeitstempel pro Call, und Zeilen sind nach
+und einem einzigen Modell, dazu ein randomisierter Vergleich aus 24 Läufen kurzer
+Subagenten-Sitzungen auf einer festen Workload - nicht der langlebige Hauptchat. Die Zähler
+tragen keine Zeitstempel pro Call, und Zeilen sind nach
 `first_seen` geschlüsselt; eine Differenz "vor und nach der Kompaktion" lässt sich daher nicht aus
 der Stunden-Aggregation isolieren, und ein erneutes Ablesen desselben Fensters aus einer lebenden
 Datenbank liefert heute größere Zahlen für alte Eimer - die Vorher-Werte sind ein Snapshot vom
@@ -157,4 +174,4 @@ beweist, dass Komprimierung immer falsch ist - es zeigt, wann sie sich nicht bez
 
 Isolierte lokale Entwicklung; sanitisierter Public-Snapshot ohne private History; Secrets vor der
 Veröffentlichung entfernt; keine History-Rewrites, keine Rückdatierung. Erstellt 2026-12-27;
-Nachher-Snapshot am 2026-12-28 aus derselben Quelle ergänzt.
+Nachher-Snapshot und randomisierter Test am 2026-12-28 aus derselben Quelle ergänzt.

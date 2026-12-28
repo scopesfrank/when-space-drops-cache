@@ -306,6 +306,9 @@ not as evidence.
 | One compaction only pays back after 7 to 87 further turns | break-even formula in section 5 with two price scenarios | illustrative arithmetic, assumptions listed |
 | Compression caused the drop in the day's overall hit share | section 6 | **not established** - delegation was larger that day |
 | Turning auto-compression off improves the hit share | section 7: 90 minutes (304 calls) and a 37-hour window read on 2026-12-28 (3,136 calls, 0 compression calls, 97.2%) | weak (two readings, confounded: different workload, one model, first-seen buckets) |
+| Compression lowers the cache-hit share in a randomized comparison | section 10, `data/rct-2026-12-28.csv` | measured (24 runs, 72.9% vs 92.0%, p < 0.00001) |
+| Compression lowers session cost at the recorded price for this model (cache read 90% of input) | section 10, `data/rct-2026-12-28.csv`, `data/rct-price-sensitivity.csv` | measured for this workload, price-dependent |
+| Compression lowers cost in general | section 10 sensitivity table | not claimed - at a 50:1 cache price the sign flips |
 | Results generalise beyond this fleet | - | not claimed |
 
 ## 9. Reproduce it
@@ -334,3 +337,69 @@ Related reading in the same series: the prompt-caching and model-routing ADR in
 `scopesfrank/ai-system-architecture`, which documents the cost side of the same mechanism (a 95.6%
 cache hit rate and blended cost of $0.02 per 1M tokens over 30 days). This case study is its
 counter-example: what the same cache looks like when a process keeps rewriting the prefix.
+
+## 10. A randomized test: identical work, compression on and off
+
+The before/after readings in section 7 are observations. To get a causal answer, the same work
+was run 24 times on 2026-12-28 in fresh sessions, randomized between compression on and off.
+
+**Design.** Unit: a fresh subagent session in the profile that holds the fleet's compression
+history. Workload: a fixed audit of 12 English documentation files (661,107 bytes, about 165k
+tokens), each read in full, with five deterministic counters per file and a short summary - the
+same brief, the same files (pinned by sha256), the same model
+(`deepseek/deepseek-v4.1-flash-1214`) every time. Arm A: `compression.enabled: true` with
+`threshold_tokens: 64000` (the setting measured in section 3); arm B: `compression.enabled:
+false`. 24 runs in 6 blocks of 4 with 2 A and 2 B each, arm order shuffled per block (seed
+recorded). A run counts only if its output matches the expected values for the 12 files.
+
+**Result.** All 24 valid runs produced correct answers; arm A showed 4-10 compression calls per
+session, arm B none. One additional A run hit the iteration limit and produced no report; it is
+listed as invalid and was repeated - its cost is counted in the sensitivity line below.
+
+| Endpoint (per session) | A (compression on) | B (off) | Difference A - B [95% CI] |
+|---|---:|---:|---:|
+| Cost, USD | 0.0368 +/- 0.0124 | 0.0558 +/- 0.0114 | **-0.0190 [-0.0284; -0.0093]** (p = 0.0014) |
+| Cache hit share | 72.9% +/- 6.3 | 92.0% +/- 1.6 | -19.1 points [-22.9; -15.5] (p < 0.00001) |
+| Uncached input | 430,566 | 230,636 | +199,930 |
+| Cache read | 1,280,427 | 2,775,136 | -1,494,709 |
+| Output | 51,007 | 12,398 | +38,610 |
+| API calls | 36.1 | 20.1 | +16.0 |
+| Compression calls | 6.7 (4-10) | 0 | |
+
+(mean +/- SD over 12 sessions per arm; CI bootstrap, p exact permutation test over all
+assignments.)
+
+**The direction is the opposite of the hypothesis.** Compression cost the session 34% less, not
+more - even though the hit share collapsed exactly as section 3 describes, and even though the
+session made 80% more API calls, four times the output tokens and 1.9 times the uncached input.
+
+**Why.** Every compaction cuts the context to about a fifth. The saved cache reads are worth
+more than the added uncached input and summary output - at this provider's cache price. The
+recorded cost estimate prices a cache read at $0.018 per 1M tokens against $0.020 for fresh
+input: a 10% discount, a ratio of 1.1:1. Cached tokens are therefore almost as expensive as
+uncached ones, and the dominant driver is total prompt volume, not the hit rate. With the
+catalogue prices used in the section 5 scenarios the same token counts flip the result:
+
+| Cache-read price, $ per 1M (% of input price) | A cost | B cost | A - B |
+|---|---:|---:|---:|
+| 0.018 (90%) - recorded for this model | 0.0368 | 0.0558 | -34% |
+| 0.00526 (26%) - break-even | 0.0204 | 0.0204 | 0% |
+| 0.0028 (14%) - the 4:1 scenario of section 5 | 0.0173 | 0.0136 | +27% |
+| 0.0004 (2%) - the 50:1 scenario of section 5 | 0.0142 | 0.0070 | +104% |
+
+The causal statement this supports: at a shallow cache discount, in a bounded session with many
+turns after the compaction, compaction pays for itself; at a steep cache discount it does not.
+That is the arithmetic of section 5, measured instead of illustrated.
+
+Counting the paid-but-unusable A run (0.0615 $) against the arm: cost per valid report is
+0.0419 $ for A against 0.0558 $ for B (-25%); per attempt 0.0387 against 0.0558 (-31%,
+p = 0.0039). Attrition was 1 of 13 A runs against 0 of 12 B runs.
+
+**Limits.** One workload, one model, one threshold, subagent sessions (short-lived, 13-54 calls)
+- not the long-lived main chat that produced the eight-day data. Cost is the client's estimate
+from the provider's published price for the model. Whether compression saves or costs money in
+a long-lived conversation with a human in the loop remains unmeasured.
+
+**Naming note.** The desktop client labels the running compression "Summarizing thread"; the
+manual `/compact` command drives the same compressor. Both are the single `compression` task
+class in the accounting - there is no separate summarising call to look at.

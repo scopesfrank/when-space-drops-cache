@@ -315,6 +315,9 @@ ist Kontext, kein Beleg.
 | Eine Kompaktion zahlt sich erst nach 7 bis 87 weiteren Turns aus | Break-Even-Formel in Abschnitt 5 mit zwei Preis-Szenarien | illustrative Rechnung, Annahmen benannt |
 | Kompression hat den Einbruch der Tages-Trefferquote verursacht | Abschnitt 6 | **nicht belegt** - Delegation war an dem Tag größer |
 | Das Abschalten der Auto-Komprimierung verbessert die Trefferquote | Abschnitt 7: 90 Minuten (304 Calls) und ein 37-Stunden-Fenster, gelesen am 2026-12-28 (3.136 Calls, 0 Kompressions-Calls, 97,2 %) | schwach (zwei Messwerte, konfundiert: andere Last, ein Modell, Erst-Sichtungs-Eimer) |
+| Kompression senkt die Cache-Trefferquote in einem randomisierten Vergleich | Abschnitt 10, `data/rct-2026-12-28.csv` | gemessen (24 Läufe, 72,9 % gegen 92,0 %, p < 0,00001) |
+| Kompression senkt die Sitzungskosten zum erfassten Preis dieses Modells (Cache-Read 90 % des Inputs) | Abschnitt 10, `data/rct-2026-12-28.csv`, `data/rct-price-sensitivity.csv` | gemessen für diese Workload, preisabhängig |
+| Kompression senkt Kosten generell | Abschnitt 10, Sensitivitätstabelle | nicht behauptet - bei 50:1-Cachepreis kippt das Vorzeichen |
 | Die Ergebnisse gelten über diese Flotte hinaus | - | nicht behauptet |
 
 ## 9. Nachrechnen
@@ -344,3 +347,75 @@ Verwandte Lektüre in derselben Reihe: das ADR zu Prompt-Caching und Modell-Rout
 (95,6 % Cache-Trefferquote, Blended-Kosten 0,02 $ pro 1M Tokens über 30 Tage). Diese Fallstudie ist
 das Gegenbeispiel: wie derselbe Cache aussieht, wenn ein Prozess den Prefix immer wieder neu
 schreibt.
+
+## 10. Ein randomisierter Test: identische Arbeit, Kompression an und aus
+
+Die Vorher/Nachher-Messwerte aus Abschnitt 7 sind Beobachtungen. Für eine kausale Antwort wurde
+dieselbe Arbeit am 2026-12-28 24-mal in frischen Sitzungen ausgeführt, randomisiert zwischen
+Kompression an und aus.
+
+**Design.** Einheit: eine frische Subagenten-Sitzung in dem Profil, das die Kompressionshistorie
+der Flotte trägt. Workload: ein fester Audit über 12 englische Dokumentationsdateien (661.107
+Bytes, rund 165k Tokens), jede vollständig gelesen, mit fünf deterministischen Kennzahlen je
+Datei und einer kurzen Zusammenfassung - derselbe Brief, dieselben Dateien (per sha256 gepinnt),
+jedes Mal dasselbe Modell (`deepseek/deepseek-v4.1-flash-1214`). Arm A: `compression.enabled:
+true` mit `threshold_tokens: 64000` (die in Abschnitt 3 gemessene Einstellung); Arm B:
+`compression.enabled: false`. 24 Läufe in 6 Blöcken à 4 mit je 2 A und 2 B, Armreihenfolge je
+Block gemischt (Seed festgehalten). Ein Lauf zählt nur, wenn sein Ergebnis zu den erwarteten
+Werten für die 12 Dateien passt.
+
+**Ergebnis.** Alle 24 gültigen Läufe lieferten korrekte Antworten; Arm A hatte 4 bis 10
+Kompressions-Calls je Sitzung, Arm B keinen. Ein zusätzlicher A-Lauf lief in die Iterationsgrenze
+und lieferte keinen Report; er ist als ungültig vermerkt und wurde wiederholt - seine Kosten
+stehen in der Sensitivitätszeile unten.
+
+| Endpunkt (je Sitzung) | A (Kompression an) | B (aus) | Differenz A - B [95 %-KI] |
+|---|---:|---:|---:|
+| Kosten, USD | 0,0368 +/- 0,0124 | 0,0558 +/- 0,0114 | **-0,0190 [-0,0284; -0,0093]** (p = 0,0014) |
+| Cache-Trefferquote | 72,9 % +/- 6,3 | 92,0 % +/- 1,6 | -19,1 Punkte [-22,9; -15,5] (p < 0,00001) |
+| Uncached Input | 430.566 | 230.636 | +199.930 |
+| Cache-Read | 1.280.427 | 2.775.136 | -1.494.709 |
+| Output | 51.007 | 12.398 | +38.610 |
+| API-Calls | 36,1 | 20,1 | +16,0 |
+| Kompressions-Calls | 6,7 (4-10) | 0 | |
+
+(Mittelwert +/- SD über 12 Sitzungen je Arm; KI per Bootstrap, p aus dem exakten
+Permutationstest über alle Zuteilungen.)
+
+**Die Richtung ist die Gegenrichtung der Hypothese.** Kompression kostete die Sitzung 34 %
+weniger, nicht mehr - obwohl die Trefferquote genau wie in Abschnitt 3 beschrieben einbrach und
+obwohl die Sitzung 80 % mehr API-Calls machte, viermal so viele Output-Tokens und 1,9-mal so
+viele uncached Input-Tokens.
+
+**Warum.** Jede Kompaktion schneidet den Kontext auf etwa ein Fünftel. Die gesparten
+Cache-Reads sind mehr wert als der zusätzliche uncached Input und der Summary-Output - zu
+diesem Cache-Preis des Anbieters. Die gespeicherte Kostenschätzung bepreist einen Cache-Read
+mit 0,018 $ pro 1M Tokens gegen 0,020 $ für frischen Input: 10 % Rabatt, ein Verhältnis von
+1,1 : 1. Gecachte Tokens sind also fast so teuer wie ungecachte, und die treibende Größe ist das
+gesamte Prompt-Volumen, nicht die Trefferquote. Mit den Katalogpreisen der Szenarien aus
+Abschnitt 5 kippt dieselbe Tokenzahl das Ergebnis:
+
+| Cache-Read-Preis, $ pro 1M (% des Input-Preises) | Kosten A | Kosten B | A - B |
+|---|---:|---:|---:|
+| 0,018 (90 %) - für dieses Modell erfasst | 0,0368 | 0,0558 | -34 % |
+| 0,00526 (26 %) - Break-even | 0,0204 | 0,0204 | 0 % |
+| 0,0028 (14 %) - das 4:1-Szenario aus Abschnitt 5 | 0,0173 | 0,0136 | +27 % |
+| 0,0004 (2 %) - das 50:1-Szenario aus Abschnitt 5 | 0,0142 | 0,0070 | +104 % |
+
+Die kausale Aussage, die das trägt: Bei flachem Cache-Rabatt, in einer begrenzten Sitzung mit
+vielen Turns nach der Kompaktion, bezahlt sich die Kompaktion; bei steilem Cache-Rabatt nicht.
+Das ist die Arithmetik aus Abschnitt 5 - gemessen statt illustriert.
+
+Rechnet man den bezahlten, aber unbrauchbaren A-Lauf (0,0615 $) gegen den Arm: Kosten je
+gültigem Report 0,0419 $ für A gegen 0,0558 $ für B (-25 %); je Versuch 0,0387 gegen 0,0558
+(-31 %, p = 0,0039). Abbruch: 1 von 13 A-Läufen gegen 0 von 12 B-Läufen.
+
+**Grenzen.** Ein Workload, ein Modell, eine Schwelle, Subagenten-Sitzungen (kurzlebig, 13-54
+Calls) - nicht der langlebige Hauptchat, aus dem die Acht-Tage-Daten stammen. Kosten sind die
+Schätzung des Clients aus dem veröffentlichten Preis des Anbieters für das Modell. Ob
+Kompression in einem langlebigen Gespräch mit einem Menschen im Loop Geld spart oder kostet,
+bleibt nicht gemessen.
+
+**Namenshinweis.** Der Desktop-Client beschriftet die laufende Kompression mit „Summarizing
+thread"; der manuelle Befehl `/compact` treibt denselben Kompressor an. Beide sind die eine
+Task-Klasse `compression` in der Abrechnung - es gibt keinen separaten Zusammenfassungs-Call.

@@ -102,6 +102,18 @@ hand instead of automatically, and rows are bucketed by first-seen time, so call
 switch by a session first seen before it stay in the old bucket. Raw values:
 [data/post-change-2026-12-28.csv](data/post-change-2026-12-28.csv).
 
+## A randomized test (2026-12-28)
+
+24 fresh subagent sessions, identical work (12 documentation files, 661 KB, read in full),
+compression on or off in 6 balanced blocks. Compression **lowered the hit share** from 92.0% to
+72.9% exactly as in the eight-day data - and **lowered the session cost by 34%** (0.0368 $ vs
+0.0558 $, p = 0.0014, 12 + 12 runs). The catch is the cache price: the recorded price for this
+model puts a cache read at 90% of the input price (0.018 vs 0.020 $ per 1M), so a warm cache
+saves almost nothing and total prompt volume decides. At the 50:1 cache price of the section 5
+scenario the same token counts flip the sign (+104%). Design, limits and the price table are in
+case study section 10. Raw values: [data/rct-2026-12-28.csv](data/rct-2026-12-28.csv),
+[data/rct-price-sensitivity.csv](data/rct-price-sensitivity.csv).
+
 ## Read the full case study
 
 | Part | EN | DE |
@@ -110,7 +122,8 @@ switch by a session first seen before it stay in the old bucket. Raw values:
 
 The case study adds the mechanism, the break-even arithmetic (one compaction pays back only after
 7 to 87 further turns, depending on the cache price), the honest attribution (delegated child
-sessions were the largest single driver that day) and an evidence-status table for every claim.
+sessions were the largest single driver that day), a randomized test with price sensitivity
+(section 10) and an evidence-status table for every claim.
 
 ## Repository layout
 
@@ -132,7 +145,9 @@ sessions were the largest single driver that day) and an evidence-status table f
 │   ├── per-call-2026-12-26.csv
 │   ├── split-2026-12-26.csv
 │   ├── hourly-2026-12-26.csv
-│   └── post-change-2026-12-28.csv
+│   ├── post-change-2026-12-28.csv
+│   ├── rct-2026-12-28.csv
+│   └── rct-price-sensitivity.csv
 └── .github/workflows/when-space-drops-cache-docs.yml + .github/validate.py
 ```
 
@@ -140,7 +155,8 @@ sessions were the largest single driver that day) and an evidence-status table f
 
 One operator, one fleet, eight calendar days (seven full days plus the first 90 minutes of the
 eighth) for the pre-change comparison, plus a 37-hour post-change reading over a different workload
-and a single model. The counters carry no per-call timestamps and rows are keyed by `first_seen`,
+and a single model, and a 24-run randomized comparison of short subagent sessions on one fixed
+workload - not the long-lived main chat. The counters carry no per-call timestamps and rows are keyed by `first_seen`,
 so a "before and after the compaction" delta cannot be isolated from the hourly roll-up, and
 re-reading the same window from a live database today returns larger counts for old buckets - the
 pre-change values are a snapshot taken 2026-12-27 and are not recomputed from later reads. Child
@@ -151,4 +167,4 @@ here proves compression is always wrong - it shows when it does not pay.
 
 Isolated local development; sanitized public snapshot without private history; secrets removed
 before publication; no history rewrites, no back-dating. Authored 2026-12-27; post-change snapshot
-added 2026-12-28 from the same source.
+and randomized test added 2026-12-28 from the same source.
